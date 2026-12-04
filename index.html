@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>e-Raport SDIT Al-Multazam</title>
+  <meta name="description" content="Aplikasi e-Raport Kurikulum Merdeka SDIT Al-Multazam">
+  <meta name="theme-color" content="#0F5B4F">
+  <link rel="icon" type="image/png" href="img/logo-sekolah.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div class="splash" id="splash">
+    <div class="splash-in">
+      <img src="img/logo-sekolah.png" alt="Logo SDIT Al-Multazam">
+      <p>Memuat e-Raport…</p>
+    </div>
+  </div>
+
+  <div id="root"></div>
+  <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+
+  <script src="js/config.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/grid.js"></script>
+  <script src="js/app.js"></script>
+  <script src="js/pages-kelas.js"></script>
+  <script src="js/pages-level.js"></script>
+  <script src="js/pages-admin.js"></script>
+  <script>App.start();</script>
+</body>
+</html>
