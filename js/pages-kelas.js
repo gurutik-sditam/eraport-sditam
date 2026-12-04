@@ -280,7 +280,7 @@
     sub: c => (c.kelas ? c.kelas.label + ' · ' : '') + 'Pramuka (wajib) dan maksimal 2 ekskul pilihan',
     render: async (body, ctx, api) => {
       const k = kelasCtx(ctx, body); if (!k) return;
-      if (App.levelSet(k.level).ekskul_aktif !== 'Y') { body.innerHTML = App.emptyCard('flag', 'Ekskul nonaktif untuk level ' + k.level, 'Koordinator level menonaktifkan ekskul, sehingga bagian ekskul tidak dicetak di rapor.'); return; }
+      if (App.levelSet(k.level).ekskul_aktif !== 'Y') { body.innerHTML = App.emptyCard('flag', 'Ekskul nonaktif untuk level ' + k.level, 'Bagian ekskul tidak dicetak di rapor. Untuk menyalakannya: menu <b>Pengaturan Level → Ekstrakurikuler</b> (koordinator level / admin).'); return; }
       const pilihan = S.ekskul.filter(e => e.jenis !== 'WAJIB' && e.aktif !== 'N').map(e => ({ v: e.ekskul_id, l: e.nama }));
       const wajib = S.ekskul.find(e => e.jenis === 'WAJIB');
       await App.gridPage(body, api, {
@@ -294,7 +294,7 @@
           { key: 'ek1_pred', title: 'Predikat', width: 80, type: 'select', options: ABC, upper: true, center: true },
           { key: 'ek2', title: 'Ekskul pilihan 2', width: 170, type: 'select', options: pilihan },
           { key: 'ek2_pred', title: 'Predikat', width: 80, type: 'select', options: ABC, upper: true, center: true },
-          { key: 'ekskul_ket', title: 'Keterangan (otomatis dari master ekskul)', width: 520, type: 'ro', display: (v, r) => (r._ubah ? '↻ akan diperbarui setelah disimpan' : v) }],
+          { key: 'ekskul_ket', title: 'Keterangan (dari deskripsi ekskul)', width: 520, type: 'ro', display: (v, r) => (r._ubah ? '↻ akan diperbarui setelah disimpan' : v) }],
         onRowChange: r => { r._ubah = true; },
         tools: (m, grid, ro) => ro ? [] : [{ label: 'Pramuka A untuk semua', icon: 'down', onClick: () => grid.setCol('pramuka', r => r.pramuka || 'A') }],
         save: rows => simpanRapor(ctx.kelasId, rows, ['pramuka', 'ek1', 'ek1_pred', 'ek2', 'ek2_pred'], 'ekskul')
@@ -405,7 +405,7 @@
         '</tbody></table></div></div>' +
         '<div class="grid" style="align-content:start">' +
         '<div class="card"><h3>Status rapor</h3><p class="card-sub">PDF final hanya bisa dibuat setelah rapor dikunci.</p>' +
-        '<div class="list-item"><div class="li-ic" style="background:' + (d.terkunci ? 'var(--mint-50)' : 'var(--accent-50)') + ';color:' + (d.terkunci ? '#1D7A4E' : '#A4520F') + '">' + icon(d.terkunci ? 'lock' : 'unlock') + '</div><div class="li-main"><b>' + (d.terkunci ? 'Terkunci' : 'Belum dikunci (draf)') + '</b><small>' + (d.terkunci ? 'Nilai tidak dapat diubah.' : 'Cetak biasa akan bertanda DRAF.') + '</small></div></div>' +
+        '<div class="list-item"><div class="li-ic" style="background:' + (d.terkunci ? 'var(--mint-50)' : 'var(--accent-50)') + ';color:' + (d.terkunci ? '#1D7A4E' : '#A4520F') + '">' + icon(d.terkunci ? 'lock' : 'unlock') + '</div><div class="li-main"><b>' + (d.terkunci ? 'Terkunci' : 'Belum dikunci (draf)') + '</b><small>' + (d.terkunci ? 'Nilai tidak dapat diubah.' : 'Rapor tetap bisa dicetak kapan saja.') + '</small></div></div>' +
         (bisaKunci ? '<button class="btn ' + (d.terkunci ? 'btn-ghost' : 'btn-primary') + '" style="width:100%;margin-top:10px" id="kunci">' + icon(d.terkunci ? 'unlock' : 'lock') + (d.terkunci ? 'Buka kunci' : 'Kunci rapor kelas') + '</button>' : '') +
         '</div>' +
         '<div class="card"><h3>Isi cetakan</h3>' +

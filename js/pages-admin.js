@@ -224,26 +224,19 @@
   /* =========================================================
    * AKUN PENGGUNA
    * ========================================================= */
-  function tampilSandi(list) {
-    UI.modal({
-      title: 'Kata sandi sementara',
-      body: '<div class="banner warn">' + icon('info') + '<div>Catat dan bagikan kepada pemilik akun. Kata sandi ini <b>hanya tampil sekali</b>. Pengguna wajib menggantinya saat login pertama.</div></div>' +
-        '<table class="tbl"><thead><tr><th>Username</th><th>Kata sandi</th></tr></thead><tbody>' + list.map(x => '<tr><td><b>' + esc(x.username) + '</b></td><td><code style="font-size:15px">' + esc(x.sandi) + '</code></td></tr>').join('') + '</tbody></table>',
-      actions: [{ label: 'Salin semua', icon: 'copy', onClick: async () => { try { await navigator.clipboard.writeText(list.map(x => x.username + '\t' + x.sandi).join('\n')); UI.toast('Disalin.'); } catch (e) { UI.toast('Clipboard ditolak browser.', 'err'); } } }, { label: 'Selesai', cls: 'btn-primary' }]
-    });
-  }
   App.page('akun', {
     title: 'Akun Pengguna', allow: admin, sub: 'Buat akun, tandai koordinator level, reset kata sandi',
     render: async (body, ctx, api) => {
       await App.gridPage(body, api, {
         label: 'Akun',
         load: async () => ({ rows: await API.call('user.list', {}) }),
-        header: () => '<div class="banner info">' + icon('info') + '<div>Akun baru otomatis mendapat kata sandi sementara. <b>Koorlev</b> diisi angka level (1–6) bagi wali kelas yang menjadi koordinator level.</div></div>',
+        header: () => '<div class="banner info">' + icon('info') + '<div>Kolom <b>Sandi</b> bisa diubah langsung di sini (atau di kolom <i>sandi</i> sheet Pengguna). Akun baru tanpa sandi otomatis memakai <b>123456</b>. <b>Koorlev</b> diisi angka level (1–6) bagi wali kelas yang menjadi koordinator level.</div></div>',
         title: m => m.rows.length + ' akun',
         frozen: 1, allowAdd: true, newRow: () => ({ role: 'walas', aktif: 'Y' }),
         columns: () => [
           { key: 'username', title: 'Username', width: 150, required: true, parse: v => v.toLowerCase().replace(/\s+/g, ''), validate: v => (/^[a-z0-9._-]{3,30}$/.test(v) ? null : 'Huruf kecil/angka, 3–30 karakter') },
           { key: 'nama', title: 'Nama lengkap (dengan gelar)', width: 280, required: true },
+          { key: 'sandi', title: 'Sandi', width: 130, validate: v => (v.length >= 4 || v === '(terenkripsi)' ? null : 'Minimal 4 karakter') },
           { key: 'nip', title: 'NIP', width: 170 },
           { key: 'role', title: 'Peran', width: 110, type: 'select', options: [{ v: 'walas', l: 'walas' }, { v: 'admin', l: 'admin' }] },
           { key: 'koorlev_level', title: 'Koorlev', sub: 'level 1–6', width: 90, type: 'select', options: ['', '1', '2', '3', '4', '5', '6'].map(x => ({ v: x, l: x })), center: true },
@@ -253,16 +246,16 @@
         tools: (m, grid) => [
           { label: 'Tambah akun', icon: 'plus', onClick: () => grid.addRow() },
           {
-            label: 'Reset sandi (baris dipilih)', icon: 'key', onClick: async b => {
+            label: 'Reset sandi ke 123456 (baris dipilih)', icon: 'key', onClick: async b => {
               const row = grid.rows[grid.act.r];
               if (!row || !row.user_id) return UI.toast('Pilih baris akun yang sudah tersimpan.', 'warn');
-              if (!(await UI.confirm('Reset kata sandi <b>' + esc(row.username) + '</b>?'))) return;
-              await UI.busy(b, async () => { try { const r = await API.call('user.reset', { user_id: row.user_id }); tampilSandi([r]); } catch (e) { UI.toast(e.message, 'err'); } });
+              if (!(await UI.confirm('Reset kata sandi <b>' + esc(row.username) + '</b> menjadi <b>123456</b>?'))) return;
+              await UI.busy(b, async () => { try { await API.call('user.reset', { user_id: row.user_id }); grid.setRows(await API.call('user.list', {})); UI.toast('Sandi ' + row.username + ' kini 123456.'); } catch (e) { UI.toast(e.message, 'err'); } });
             }
           }],
         save: async rows => {
           const r = await API.call('user.simpan', { rows: rows });
-          if (r.sandiBaru.length) tampilSandi(r.sandiBaru);
+          if (r.sandiBaru.length) UI.toast(r.sandiBaru.length + ' akun baru dibuat (sandi: ' + r.sandiBaru.map(x => x.username + ' = ' + x.sandi).join(', ') + ').', 'ok', 7000);
           return { rows: r.users };
         }
       });
@@ -283,7 +276,11 @@
       const d = await API.call('aset.get', {});
       if (!api.alive()) return;
       const box = (id, uri) => '<div class="aset-box" id="bx_' + id + '">' + (uri ? '<img src="' + uri + '" alt="">' : '<span class="muted small">Belum diunggah</span>') + '</div>';
-      body.innerHTML = '<div class="grid g-4" style="margin-bottom:18px">' + ASET.map(a => '<div class="card"><h3 style="font-size:15px">' + a[1] + '</h3>' + box(a[0], d[a[0]]) +
+      const fontCard = '<div class="card" style="margin-bottom:18px"><div class="card-head"><div><h3>Font nama sekolah (sampul rapor)</h3><p class="card-sub" style="margin:0">Unggah berkas font, mis. <b>Renfrew</b> (.ttf / .otf) dari folder <code>C:\\Windows\\Fonts</code>. Dipakai untuk tulisan nama sekolah di sampul & identitas.</p></div>' +
+        '<label class="btn btn-ghost">' + icon('file') + 'Pilih berkas font<input type="file" accept=".ttf,.otf,.woff,.woff2" id="fontIn" hidden></label></div>' +
+        '<div class="aset-box" style="height:110px"><span id="fontPrev" style="font-size:36px;font-family:FontJudulPrev,\'Arial Black\',sans-serif">' + esc(S.sekolah.nama_sekolah || 'SDIT AL-MULTAZAM') + '</span></div>' +
+        '<p class="small muted" id="fontNama" style="margin:0">' + (d.font_judul ? 'Font terpasang: <b>' + esc(d.font_judul) + '</b>' : 'Belum ada font — sementara memakai Arial Black.') + '</p></div>';
+      body.innerHTML = fontCard + '<div class="grid g-4" style="margin-bottom:18px">' + ASET.map(a => '<div class="card"><h3 style="font-size:15px">' + a[1] + '</h3>' + box(a[0], d[a[0]]) +
         '<label class="btn btn-ghost btn-sm" style="width:100%">' + icon('image') + 'Pilih gambar<input type="file" accept="image/png,image/jpeg" data-j="' + a[0] + '" hidden></label>' +
         (a[2] ? '<button class="btn btn-ghost btn-sm" style="width:100%;margin-top:8px" data-bawaan="' + a[0] + '" data-src="' + a[2] + '">Pakai logo bawaan</button>' : '') + '</div>').join('') + '</div>' +
         '<div class="card"><h3>Tanda tangan wali kelas</h3><p class="card-sub">Dipakai pada PDF rapor kelas masing-masing.</p><div class="tbl-wrap"><table class="tbl"><thead><tr><th>Wali kelas</th><th>Username</th><th>TTD</th><th></th></tr></thead><tbody>' +
@@ -307,6 +304,22 @@
         }, 'Mengunggah…');
         inp.value = '';
       });
+      const prevFont = async uri => { try { const f = new FontFace('FontJudulPrev', 'url(' + uri + ')'); await f.load(); document.fonts.add(f); $('#fontPrev', body).style.fontFamily = 'FontJudulPrev'; } catch (e) { /* abaikan */ } };
+      if (d.font_uri) prevFont(d.font_uri);
+      $('#fontIn', body).onchange = async e => {
+        const f = e.target.files[0]; if (!f) return;
+        const lbl = e.target.closest('label');
+        await UI.busy(lbl, async () => {
+          try {
+            const url = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.onerror = () => rej(new Error('Gagal membaca berkas.')); fr.readAsDataURL(f); });
+            await API.call('aset.upload', { jenis: 'font_judul', dataUrl: url, nama_file: f.name });
+            await prevFont(url);
+            $('#fontNama', body).innerHTML = 'Font terpasang: <b>' + esc(f.name) + '</b>';
+            UI.toast('Font tersimpan.');
+          } catch (ex) { UI.toast(ex.message, 'err'); }
+        }, 'Mengunggah…');
+        e.target.value = '';
+      };
       $$('[data-bawaan]', body).forEach(b => b.onclick = async () => {
         await UI.busy(b, async () => { try { await kirim(b.dataset.bawaan, '', await urlToDataUrl(b.dataset.src)); } catch (e) { UI.toast(e.message, 'err'); } }, 'Mengunggah…');
       });
@@ -373,20 +386,35 @@
   });
 
   App.page('ekskul-master', {
-    title: 'Master Ekstrakurikuler', allow: admin, sub: 'Nama ekskul dan deskripsi per predikat (A/B/C)',
+    title: 'Ekstrakurikuler', allow: () => admin() || !!S.user.koorlev, sub: 'Daftar ekskul, deskripsinya, dan ekskul aktif per level',
     render: async (body, ctx, api) => {
+      const levels = admin() ? [1, 2, 3, 4, 5, 6] : [S.user.koorlev];
+      const lvCard = '<div class="card" style="margin-bottom:18px"><h3>Ekskul aktif per level</h3><p class="card-sub">Bila dimatikan, menu ekskul disembunyikan untuk wali kelas level tersebut dan bagian ekskul <b>tidak dicetak</b> di rapor.</p>' +
+        '<div class="grid g-3">' + levels.map(l => '<label class="check" style="justify-content:space-between;border:1px solid var(--border);border-radius:14px;padding:6px 14px"><span>Kelas ' + l + '</span><span class="switch"><input type="checkbox" data-lv="' + l + '"' + (App.levelSet(l).ekskul_aktif === 'Y' ? ' checked' : '') + (roArsip() ? ' disabled' : '') + '><i></i></span></label>').join('') + '</div></div>';
       await App.gridPage(body, api, {
         label: 'Ekskul',
         load: async () => ({ rows: S.ekskul.slice() }),
+        header: () => lvCard,
+        title: m => m.rows.length + ' ekskul',
+        subtitle: () => 'Satu deskripsi per ekskul — dipakai untuk semua siswa yang mengikutinya.',
         frozen: 1, allowAdd: true, newRow: () => ({ jenis: 'PILIHAN', aktif: 'Y' }),
         columns: () => [
-          { key: 'nama', title: 'Nama ekskul', width: 180, required: true },
+          { key: 'nama', title: 'Nama ekskul', width: 200, required: true },
           { key: 'jenis', title: 'Jenis', width: 110, type: 'select', options: ['WAJIB', 'PILIHAN'], upper: true },
-          { key: 'desk_A', title: 'Deskripsi predikat A', width: 330, edWidth: 560 },
-          { key: 'desk_B', title: 'Deskripsi predikat B', width: 330, edWidth: 560 },
-          { key: 'desk_C', title: 'Deskripsi predikat C', width: 330, edWidth: 560 },
+          { key: 'desk_A', title: 'Deskripsi', width: 620, edWidth: 700 },
           { key: 'aktif', title: 'Aktif', width: 76, type: 'select', options: ['Y', 'N'], upper: true, center: true }
         ],
+        after: (m, grid, b) => {
+          $$('[data-lv]', b).forEach(cb => cb.onchange = async () => {
+            const lv = Number(cb.dataset.lv);
+            try {
+              const r = await API.call('level.ekskulSet', { level: lv, aktif: cb.checked });
+              const ls = S.levelSet.find(l => Number(l.level) === lv); if (ls) Object.assign(ls, r);
+              API.invalidate(); App.renderNav();
+              UI.toast('Ekskul kelas ' + lv + (cb.checked ? ' diaktifkan.' : ' dinonaktifkan.'));
+            } catch (e) { cb.checked = !cb.checked; UI.toast(e.message, 'err'); }
+          });
+        },
         tools: (m, grid) => [{ label: 'Tambah ekskul', icon: 'plus', onClick: () => grid.addRow() }],
         save: async rows => { S.ekskul = await API.call('ekskul.simpan', { rows: rows }); return { rows: S.ekskul.slice() }; }
       });

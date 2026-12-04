@@ -28,6 +28,7 @@
         { id: 'lv-mapel', label: 'Mapel Level', icon: 'layers' },
         { id: 'lv-tp', label: 'TP / KD', icon: 'target' },
         { id: 'lv-koku', label: 'Tema & Dimensi', icon: 'sliders' },
+        { id: 'ekskul-master', label: 'Ekstrakurikuler', icon: 'flag' },
         { id: 'lv-progres', label: 'Progres Level', icon: 'chart', show: () => !isAdmin() }
       ]
     },
@@ -47,7 +48,6 @@
         { id: 'mapel', label: 'Master Mapel', icon: 'book' },
         { id: 'range', label: 'Range Nilai', icon: 'list' },
         { id: 'dimensi', label: 'Dimensi Kokurikuler', icon: 'target' },
-        { id: 'ekskul-master', label: 'Master Ekskul', icon: 'flag' },
         { id: 'bank', label: 'Bank Kalimat', icon: 'quote' },
         { id: 'log', label: 'Log Aktivitas', icon: 'activity' }
       ]
