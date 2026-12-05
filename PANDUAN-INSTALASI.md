@@ -96,6 +96,8 @@ Login sebagai **`admin`** dengan sandi **123456**.
 4. **Ekstrakurikuler**: tambah/ubah daftar ekskul beserta **satu deskripsi** per ekskul, dan nyalakan/matikan ekskul untuk level. Bawaannya, ekskul mati untuk kelas 1–3.
 
 ### Untuk Wali Kelas
+Wali kelas juga bisa membuka **Pengaturan Level → TP / KD** (khusus level kelasnya) dan **Pengaturan Level → Ekstrakurikuler** (hanya kolom deskripsi). Sebelum menyimpan, aplikasi menampilkan peringatan karena perubahan berlaku untuk semua kelas di level itu, dan untuk deskripsi ekskul berlaku untuk seluruh sekolah.
+
 **Data Siswa** → **Input Nilai** (per mapel) → **Kokurikuler** → **Ekskul** → **Kesehatan & Kehadiran** → **Prestasi** → **Catatan** → **Cetak & PDF** → **Kunci rapor** → **Buat PDF**.
 
 **Cara tempel dari Excel:** blok sel di Excel → **Ctrl+C** → klik sel awal di tabel website → **Ctrl+V** → klik **Simpan** (atau **Ctrl+S**).
@@ -130,6 +132,7 @@ Bila aplikasi **sudah terpasang** sebelumnya:
 | "Respons server tidak valid" | Web App belum di-deploy dengan akses **Siapa saja**, atau URL yang dipakai bukan `/exec`. |
 | "Aplikasi belum di-setup" | `setupAppEnvironment` belum dijalankan. |
 | Perubahan di spreadsheet (diedit manual) tidak langsung tampil | Ada cache ±15 menit. Sebaiknya ubah data lewat aplikasi. |
+| Footer pink tidak berwarna saat dicetak | Di dialog cetak buka **Setelan lainnya** → centang **Grafis latar belakang**. |
 | Ukuran halaman PDF dari server tidak pas A4 | Gunakan **Pratinjau dengan TTD & stempel digital** (muncul setelah rapor dikunci) → **Cetak (A4)** → tujuan **Simpan sebagai PDF**. |
 | Guru lupa sandi | Lihat kolom **sandi** di sheet Pengguna, atau Admin → **Akun Pengguna** → **Reset sandi** (kembali ke 123456). |
 | Akun terkunci "terlalu banyak percobaan" | Tunggu 10 menit, atau admin melakukan reset sandi. |

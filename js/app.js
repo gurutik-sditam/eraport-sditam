@@ -24,12 +24,12 @@
       ]
     },
     {
-      grup: 'Pengaturan Level', show: () => isAdmin() || state.user.koorlev, items: [
-        { id: 'lv-mapel', label: 'Mapel Level', icon: 'layers' },
+      grup: 'Pengaturan Level', show: () => isAdmin() || state.user.koorlev || state.kelasId, items: [
+        { id: 'lv-mapel', label: 'Mapel Level', icon: 'layers', show: () => isAdmin() || state.user.koorlev },
         { id: 'lv-tp', label: 'TP / KD', icon: 'target' },
-        { id: 'lv-koku', label: 'Tema & Dimensi', icon: 'sliders' },
+        { id: 'lv-koku', label: 'Tema & Dimensi', icon: 'sliders', show: () => isAdmin() || state.user.koorlev },
         { id: 'ekskul-master', label: 'Ekstrakurikuler', icon: 'flag' },
-        { id: 'lv-progres', label: 'Progres Level', icon: 'chart', show: () => !isAdmin() }
+        { id: 'lv-progres', label: 'Progres Level', icon: 'chart', show: () => !isAdmin() && state.user.koorlev }
       ]
     },
     {
@@ -64,7 +64,7 @@
   }
   function kelasObj(id) { return state.kelas.find(k => k.kelas_id === (id || kelasAktif())) || null; }
   function levelAktif() {
-    if (!isAdmin()) return state.user.koorlev || 0;
+    if (!isAdmin()) { const k = state.kelasId ? state.kelas.find(x => x.kelas_id === state.kelasId) : null; return state.user.koorlev || (k ? k.level : 0); }
     return state.levelSel || 1;
   }
   function levelSet(level) { return state.levelSet.find(l => Number(l.level) === Number(level)) || {}; }
@@ -347,7 +347,7 @@
       const b = bar.querySelector('#btnSimpan');
       await UI.busy(b, async () => {
         try { await onSave(grid.changedRows()); UI.toast('Perubahan tersimpan.'); }
-        catch (e) { UI.toast(e.message, 'err'); }
+        catch (e) { if (!e.batal) UI.toast(e.message, 'err'); }
       }, 'Menyimpan…');
       upd();
     };
@@ -402,7 +402,13 @@
     return '<div class="card empty"><div class="li-ic">' + icon(ic) + '</div><b>' + esc(judul) + '</b><p>' + teks + '</p>' + (aksi || '') + '</div>';
   }
 
+  /** Minta konfirmasi sebelum menyimpan; batal = lempar galat senyap. */
+  async function konfirmasiSimpan(pesan, ok) {
+    if (!(await UI.confirm(pesan, { ok: ok || 'Ya, simpan' }))) { const e = new Error('Dibatalkan'); e.batal = true; throw e; }
+  }
+
   window.App = {
+    konfirmasiSimpan: konfirmasiSimpan,
     state: state, start: start, boot: boot, page: (id, def) => { PAGES[id] = def; }, go: go, reload: reload, renderNav: renderNav,
     sessionExpired: sessionExpired, isAdmin: isAdmin, isArsip: isArsip, kelasAktif: kelasAktif, kelasObj: kelasObj, levelAktif: levelAktif,
     levelSet: levelSet, mapelLevel: mapelLevel, taLabel: taLabel, saveBar: saveBar, gridPage: gridPage, emptyCard: emptyCard, ekskulAktif: ekskulAktif

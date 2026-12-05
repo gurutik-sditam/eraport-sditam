@@ -386,23 +386,25 @@
   });
 
   App.page('ekskul-master', {
-    title: 'Ekstrakurikuler', allow: () => admin() || !!S.user.koorlev, sub: 'Daftar ekskul, deskripsinya, dan ekskul aktif per level',
+    title: 'Ekstrakurikuler', allow: () => admin() || !!S.user.koorlev || !!S.kelasId, sub: 'Daftar ekskul, deskripsinya, dan ekskul aktif per level',
     render: async (body, ctx, api) => {
+      const pengelola = admin() || !!S.user.koorlev;
       const levels = admin() ? [1, 2, 3, 4, 5, 6] : [S.user.koorlev];
-      const lvCard = '<div class="card" style="margin-bottom:18px"><h3>Ekskul aktif per level</h3><p class="card-sub">Bila dimatikan, menu ekskul disembunyikan untuk wali kelas level tersebut dan bagian ekskul <b>tidak dicetak</b> di rapor.</p>' +
+      const warn = '<div class="banner warn">' + icon('alert') + '<div><b>Perhatian:</b> deskripsi ekskul dipakai bersama. Bila diubah, keterangan ekskul di rapor <b>seluruh siswa di semua kelas</b> yang mengikuti ekskul tersebut ikut berubah.' + (pengelola ? '' : ' Sebagai wali kelas, Anda hanya dapat mengubah kolom <b>Deskripsi</b>.') + '</div></div>';
+      const lvCard = !pengelola ? '' : '<div class="card" style="margin-bottom:18px"><h3>Ekskul aktif per level</h3><p class="card-sub">Bila dimatikan, menu ekskul disembunyikan untuk wali kelas level tersebut dan bagian ekskul <b>tidak dicetak</b> di rapor.</p>' +
         '<div class="grid g-3">' + levels.map(l => '<label class="check" style="justify-content:space-between;border:1px solid var(--border);border-radius:14px;padding:6px 14px"><span>Kelas ' + l + '</span><span class="switch"><input type="checkbox" data-lv="' + l + '"' + (App.levelSet(l).ekskul_aktif === 'Y' ? ' checked' : '') + (roArsip() ? ' disabled' : '') + '><i></i></span></label>').join('') + '</div></div>';
       await App.gridPage(body, api, {
         label: 'Ekskul',
         load: async () => ({ rows: S.ekskul.slice() }),
-        header: () => lvCard,
+        header: () => warn + lvCard,
         title: m => m.rows.length + ' ekskul',
         subtitle: () => 'Satu deskripsi per ekskul — dipakai untuk semua siswa yang mengikutinya.',
-        frozen: 1, allowAdd: true, newRow: () => ({ jenis: 'PILIHAN', aktif: 'Y' }),
+        frozen: 1, allowAdd: pengelola, newRow: () => ({ jenis: 'PILIHAN', aktif: 'Y' }),
         columns: () => [
-          { key: 'nama', title: 'Nama ekskul', width: 200, required: true },
-          { key: 'jenis', title: 'Jenis', width: 110, type: 'select', options: ['WAJIB', 'PILIHAN'], upper: true },
+          { key: 'nama', title: 'Nama ekskul', width: 200, required: true, readOnly: !pengelola },
+          { key: 'jenis', title: 'Jenis', width: 110, type: 'select', options: ['WAJIB', 'PILIHAN'], upper: true, readOnly: !pengelola },
           { key: 'desk_A', title: 'Deskripsi', width: 620, edWidth: 700 },
-          { key: 'aktif', title: 'Aktif', width: 76, type: 'select', options: ['Y', 'N'], upper: true, center: true }
+          { key: 'aktif', title: 'Aktif', width: 76, type: 'select', options: ['Y', 'N'], upper: true, center: true, readOnly: !pengelola }
         ],
         after: (m, grid, b) => {
           $$('[data-lv]', b).forEach(cb => cb.onchange = async () => {
@@ -415,8 +417,11 @@
             } catch (e) { cb.checked = !cb.checked; UI.toast(e.message, 'err'); }
           });
         },
-        tools: (m, grid) => [{ label: 'Tambah ekskul', icon: 'plus', onClick: () => grid.addRow() }],
-        save: async rows => { S.ekskul = await API.call('ekskul.simpan', { rows: rows }); return { rows: S.ekskul.slice() }; }
+        tools: (m, grid) => pengelola ? [{ label: 'Tambah ekskul', icon: 'plus', onClick: () => grid.addRow() }] : [],
+        save: async rows => {
+          await App.konfirmasiSimpan('Perubahan ekskul berlaku untuk <b>seluruh siswa di semua kelas</b> yang mengikuti ekskul tersebut. Lanjutkan menyimpan?');
+          S.ekskul = await API.call('ekskul.simpan', { rows: rows }); return { rows: S.ekskul.slice() };
+        }
       });
     }
   });

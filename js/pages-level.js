@@ -6,6 +6,7 @@
   const { icon, esc, $, $$ } = UI;
   const S = App.state;
   const bolehLevel = () => App.isAdmin() || !!S.user.koorlev;
+  const bolehTp = () => bolehLevel() || !!S.kelasId;
   const roLevel = () => App.isArsip();
 
   function syncMapelLevel(level, mapel) {
@@ -45,7 +46,7 @@
 
   /* ---------- TP / KD ---------- */
   App.page('lv-tp', {
-    title: c => 'TP / KD Level ' + c.level, level: true, allow: bolehLevel,
+    title: c => 'TP / KD Level ' + c.level, level: true, allow: bolehTp,
     sub: () => 'Tujuan pembelajaran per mapel — muncul di deskripsi capaian rapor',
     render: async (body, ctx, api) => {
       const lv = await API.call('level.get', { level: ctx.level });
@@ -59,7 +60,8 @@
         label: 'Tujuan pembelajaran',
         load: () => API.call('tp.get', { level: ctx.level, mapel_id: mid }),
         readOnly: roLevel, roMsg: () => 'Tahun ajaran arsip hanya dapat dilihat.',
-        header: () => '<div class="banner info">' + icon('info') + '<div>Berlaku untuk <b>keempat kelas di level ' + ctx.level + '</b>. Tulis TP diawali kata kerja, mis. <i>“membaca, menulis, menghafal surat Ad-Duha serta hadits kutamaan memberi”</i>. Kalimat rapor: <i>Ananda … sangat menguasai dalam <u>[TP tertinggi]</u>, serta membutuhkan bimbingan dalam <u>[TP terendah]</u>.</i></div></div>',
+        header: () => '<div class="banner warn">' + icon('alert') + '<div><b>Perhatian:</b> TP di halaman ini dipakai bersama oleh <b>seluruh kelas ' + ctx.level + '</b>. Perubahan yang Anda simpan langsung mengubah deskripsi rapor di semua kelas level ' + ctx.level + '. Koordinasikan dengan koordinator level dan wali kelas lain.</div></div>' +
+          '<div class="banner info">' + icon('info') + '<div>Berlaku untuk <b>semua kelas di level ' + ctx.level + '</b>. Tulis TP diawali kata kerja, mis. <i>“membaca, menulis, menghafal surat Ad-Duha serta hadits kutamaan memberi”</i>. Kalimat rapor: <i>Ananda … sangat menguasai dalam <u>[TP tertinggi]</u>, serta membutuhkan bimbingan dalam <u>[TP terendah]</u>.</i></div></div>',
         title: () => aktif.nama_tampil || aktif.nama,
         subtitle: () => 'Salin kolom TP dari Excel lalu tempel di baris 1. Maksimal 18 TP.',
         frozen: 1,
@@ -68,6 +70,7 @@
           { key: 'deskripsi', title: 'Lingkup materi / Tujuan pembelajaran', width: 900, edWidth: 900 }
         ],
         save: async rows => {
+          await App.konfirmasiSimpan('Perubahan TP <b>' + esc(aktif.nama_tampil || aktif.nama) + '</b> akan berlaku untuk <b>semua rombel kelas ' + ctx.level + '</b>, termasuk deskripsi rapor yang sudah ada. Lanjutkan menyimpan?');
           const d = await API.call('tp.simpan', { level: ctx.level, mapel_id: mid, rows: rows.map(r => ({ no: r.no, deskripsi: r.deskripsi })) });
           API.invalidate();
           return d;
