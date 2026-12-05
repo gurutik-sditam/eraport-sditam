@@ -50,8 +50,10 @@
       this.dirtyCells = new Set();
       this.errors = {};
       this.undoStack = []; this.redoStack = [];
-      const c0 = this.firstEditable();
-      this.act = { r: 0, c: c0 }; this.anc = { r: 0, c: c0 };
+      // pertahankan posisi sel aktif (mis. setelah simpan otomatis) agar ketikan tidak pindah baris
+      const ok = p => p && p.r < this.rows.length && p.c < this.cols.length;
+      if (!ok(this.act)) { const c0 = this.firstEditable(); this.act = { r: 0, c: c0 }; }
+      if (!ok(this.anc)) this.anc = Object.assign({}, this.act);
       this.validateAll();
     }
     setRows(rows) { this._load(rows); this.renderBody(); this.paint(); this.onChange(this); }
@@ -366,6 +368,7 @@
       return batch.length;
     }
     applied(batch) {
+      this.seq = (this.seq || 0) + 1;
       const rowsTouched = new Set();
       batch.forEach(b => {
         const col = this.cols[b.c];
@@ -439,6 +442,7 @@
       if (added && !n) this.onChange(this);
       const msg = n + ' sel ditempel' + (added ? ', ' + added + ' baris baru' : '') + (skipped ? ', ' + skipped + ' baris diabaikan (melebihi jumlah baris)' : '');
       UI.toast(msg + (this.errorCount() ? ' — periksa sel berwarna merah' : ''), skipped || this.errorCount() ? 'warn' : 'ok', 2600);
+      if ((n || added) && this.opt.onPaste) this.opt.onPaste();
     }
     fillDown() {
       const g = this.range();
@@ -460,6 +464,18 @@
         for (let r = 1; r < this.rows.length; r++) ch.push({ r: r, c: c, v: v });
       });
       return this.setCells(ch);
+    }
+    /** Tandai keadaan 'snap' sebagai sudah tersimpan, tanpa membuang perubahan yang dibuat sesudahnya. */
+    rebase(snap) {
+      this.orig = snap.map(r => Object.assign({}, r));
+      this.dirtyCells = new Set();
+      for (let r = 0; r < this.rows.length; r++) for (let c = 0; c < this.cols.length; c++) {
+        const k = this.cols[c].key, o = this.orig[r];
+        if (!o || String(o[k] == null ? '' : o[k]) !== String(this.rows[r][k] == null ? '' : this.rows[r][k])) { if (this.colEditable(c)) this.dirtyCells.add(r + ':' + c); }
+      }
+      for (let r = 0; r < this.rows.length; r++) this.updateRow(r);
+      this.paint();
+      this.onChange(this);
     }
     addRow() {
       this.rows.push(this.opt.newRow ? this.opt.newRow(this.rows.length) : {});

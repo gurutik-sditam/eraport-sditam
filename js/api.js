@@ -34,10 +34,17 @@
   }
 
   /** Stale-while-revalidate: langsung kembalikan data cache, lalu segarkan di latar. */
+  const inflight = new Map();
   async function cached(key, action, data, onFresh, ttlMs) {
     const k = key + '|' + (window.App && App.state ? App.state.ta : '');
     const hit = cache.get(k);
-    const fresh = () => call(action, data).then(d => { cache.set(k, { t: Date.now(), d: d }); return d; });
+    // permintaan yang sama & sedang berjalan dipakai bersama (tidak dobel ke server)
+    const fresh = () => {
+      if (inflight.has(k)) return inflight.get(k);
+      const p = call(action, data).then(d => { cache.set(k, { t: Date.now(), d: d }); inflight.delete(k); return d; }, e => { inflight.delete(k); throw e; });
+      inflight.set(k, p);
+      return p;
+    };
     if (hit) {
       if (Date.now() - hit.t > (ttlMs || 15000)) fresh().then(d => onFresh && onFresh(d)).catch(() => { /* abaikan */ });
       return hit.d;

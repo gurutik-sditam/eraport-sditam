@@ -27,7 +27,7 @@
       grup: 'Pengaturan Level', show: () => isAdmin() || state.user.koorlev || state.kelasId, items: [
         { id: 'lv-mapel', label: 'Mapel Level', icon: 'layers', show: () => isAdmin() || state.user.koorlev },
         { id: 'lv-tp', label: 'TP / KD', icon: 'target' },
-        { id: 'lv-koku', label: 'Tema & Dimensi', icon: 'sliders', show: () => isAdmin() || state.user.koorlev },
+        { id: 'lv-koku', label: 'Tema & Dimensi', icon: 'sliders' },
         { id: 'ekskul-master', label: 'Ekstrakurikuler', icon: 'flag' },
         { id: 'lv-progres', label: 'Progres Level', icon: 'chart', show: () => !isAdmin() && state.user.koorlev }
       ]
@@ -178,7 +178,16 @@
     $('#btnUser').onclick = e => { e.stopPropagation(); userMenu(); };
     window.addEventListener('scroll', () => { const t = $('#topbar'); if (t) t.classList.toggle('scrolled', window.scrollY > 4); }, { passive: true });
     if (u.harus_ganti) setTimeout(() => gantiSandiModal(true), 300);
+    setTimeout(prefetchKelas, 900);
   }
+  /** Hangatkan data kelas di latar agar perpindahan halaman terasa instan. */
+  async function prefetchKelas() {
+    const k = state.kelasId;
+    if (!k) return;
+    const jobs = [['siswa:' + k, 'siswa.get'], ['rapor:' + k, 'rapor.get'], ['rekap:' + k, 'rekap.get']];
+    for (const j of jobs) { try { await API.cached(j[0], j[1], { kelas_id: k }); } catch (e) { return; } }
+  }
+
   function renderNav() {
     const nav = $('#nav'); if (!nav) return;
     nav.innerHTML = NAV.filter(g => !g.show || g.show()).map(g => {
@@ -278,7 +287,8 @@
     let body;
     if (document.startViewTransition && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       const vt = document.startViewTransition(() => { body = swap(); });
-      vt.updateCallbackDone.then(() => run());
+      vt.ready.catch(() => { }); vt.finished.catch(() => { });
+      vt.updateCallbackDone.then(() => run(), () => run());
     } else { body = swap(); run(); }
     function run() {
       const api = {
@@ -342,22 +352,44 @@
       bar.querySelector('#btnSimpan').disabled = e > 0;
     };
     bar.querySelector('[data-u]').onclick = async () => { if (await UI.confirm('Batalkan semua perubahan yang belum disimpan?', { ok: 'Batalkan perubahan' })) { grid.setRows(grid.orig); if (opt.onReset) opt.onReset(); upd(); } };
-    bar.querySelector('#btnSimpan').onclick = async () => {
-      if (grid.errorCount()) { UI.toast('Masih ada sel bermasalah (merah).', 'err'); return; }
+    let menyimpan = false, ulang = false, timer = null;
+    /** Satu pintu simpan untuk tombol Simpan / Ctrl+S dan autosave setelah paste. */
+    const simpan = async auto => {
+      if (!grid.isDirty()) return;
+      if (grid.errorCount()) { if (!auto) UI.toast('Masih ada sel bermasalah (merah).', 'err'); upd(); return; }
+      if (menyimpan) { ulang = true; return; }
+      menyimpan = true;
       const b = bar.querySelector('#btnSimpan');
       await UI.busy(b, async () => {
-        try { await onSave(grid.changedRows()); UI.toast('Perubahan tersimpan.'); }
-        catch (e) { if (!e.batal) UI.toast(e.message, 'err'); }
-      }, 'Menyimpan…');
+        try { await onSave(grid.changedRows()); UI.toast(auto ? 'Tersimpan otomatis ✓' : 'Perubahan tersimpan.', 'ok', auto ? 1600 : 3200); }
+        catch (e) { if (!e.batal) UI.toast((auto ? 'Gagal simpan otomatis: ' : '') + e.message + (auto ? ' — klik Simpan untuk mencoba lagi.' : ''), 'err'); }
+      }, auto ? 'Menyimpan otomatis…' : 'Menyimpan…');
+      menyimpan = false;
       upd();
+      if (ulang) { ulang = false; if (opt.autosave) simpan(true); }
     };
+    bar.querySelector('#btnSimpan').onclick = () => simpan(false);
     upd();
+    upd.autoSimpan = () => {
+      if (!opt.autosave) return;
+      clearTimeout(timer);
+      if (grid.errorCount()) { upd(); return; }
+      timer = setTimeout(() => simpan(true), 2000);
+      bar.querySelector('[data-t]').textContent = 'Data ditempel — tersimpan otomatis dalam 2 detik…';
+    };
     return upd;
   }
 
   /** Bangun halaman berbasis grid tempel-Excel secara deklaratif. */
   async function gridPage(body, api, cfg) {
-    const meta = await cfg.load();
+    let grid = null;
+    // cfg.cache: tampilkan data tersimpan seketika, lalu segarkan diam-diam di latar
+    const meta = cfg.cache
+      ? await API.cached(cfg.cache.key, cfg.cache.action, cfg.cache.data, fresh => {
+        if (!api.alive() || !grid || grid.isDirty() || JSON.stringify(fresh.rows) === JSON.stringify(meta.rows)) return;
+        Object.assign(meta, fresh); grid.setRows(fresh.rows);
+      }, 4000)
+      : await cfg.load();
     if (!api.alive()) return;
     const ro = !!(cfg.readOnly && cfg.readOnly(meta));
     body.innerHTML = (cfg.header ? cfg.header(meta) : '') +
@@ -368,11 +400,12 @@
         '<span><span class="kbd">Ctrl</span>+<span class="kbd">V</span> tempel dari Excel</span><span><span class="kbd">Ctrl</span>+<span class="kbd">Z</span> batal</span><span><span class="kbd">Ctrl</span>+<span class="kbd">D</span> isi ke bawah</span><span><span class="kbd">Del</span> hapus isi</span><span>Klik dua kali / ketik untuk mengubah</span>') + '</div>' +
       '</div>' + (cfg.footer ? cfg.footer(meta) : '');
     let upd = null;
-    const grid = new Grid($('[data-grid]', body), {
+    grid = new Grid($('[data-grid]', body), {
       columns: cfg.columns(meta), rows: meta.rows, frozen: cfg.frozen == null ? 2 : cfg.frozen, readOnly: ro,
       allowAdd: cfg.allowAdd, newRow: cfg.newRow, label: cfg.label, roMsg: cfg.roMsg ? cfg.roMsg(meta) : '',
       onRowChange: cfg.onRowChange ? (row, r) => cfg.onRowChange(row, r, meta) : null,
-      onChange: () => upd && upd()
+      onChange: () => upd && upd(),
+      onPaste: () => upd && upd.autoSimpan && upd.autoSimpan()
     });
     api.onLeave(() => grid.destroy());
     api.setGuard(() => grid.isDirty());
@@ -388,11 +421,17 @@
     });
     if (!ro) {
       upd = saveBar(body.querySelector('.card'), grid, async rows => {
+        const seq0 = grid.seq, snap = grid.rows.map(r => Object.assign({}, r));
         const res = await cfg.save(rows, meta, grid);
-        if (res && res.rows) { Object.assign(meta, res); grid.setRows(res.rows); }
+        ['cetak:', 'dash', 'rekap:'].forEach(p => API.invalidate(p));
+        if (grid.seq !== seq0) {
+          // guru masih mengetik selama proses simpan → jangan timpa isian barunya
+          grid.rebase(snap);
+          if (res && res.rows) { Object.assign(meta, res); if (cfg.cache) API.invalidate(cfg.cache.key); }
+        } else if (res && res.rows) { Object.assign(meta, res); grid.setRows(res.rows); if (cfg.cache) API.prime(cfg.cache.key, Object.assign({}, meta)); }
         else grid.setRows(grid.rows);
         if (cfg.afterSave) cfg.afterSave(res, meta, grid);
-      });
+      }, { autosave: !!cfg.autosave });
     }
     if (cfg.after) cfg.after(meta, grid, body);
     return { meta: meta, grid: grid };

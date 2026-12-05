@@ -96,7 +96,7 @@ Login sebagai **`admin`** dengan sandi **123456**.
 4. **Ekstrakurikuler**: tambah/ubah daftar ekskul beserta **satu deskripsi** per ekskul, dan nyalakan/matikan ekskul untuk level. Bawaannya, ekskul mati untuk kelas 1–3.
 
 ### Untuk Wali Kelas
-Wali kelas juga bisa membuka **Pengaturan Level → TP / KD** (khusus level kelasnya) dan **Pengaturan Level → Ekstrakurikuler** (hanya kolom deskripsi). Sebelum menyimpan, aplikasi menampilkan peringatan karena perubahan berlaku untuk semua kelas di level itu, dan untuk deskripsi ekskul berlaku untuk seluruh sekolah.
+Wali kelas juga bisa membuka **Pengaturan Level → TP / KD** dan **Tema & Dimensi** (khusus level kelasnya) dan **Pengaturan Level → Ekstrakurikuler** (hanya kolom deskripsi). Sebelum menyimpan, aplikasi menampilkan peringatan karena perubahan berlaku untuk semua kelas di level itu, dan untuk deskripsi ekskul berlaku untuk seluruh sekolah.
 
 **Data Siswa** → **Input Nilai** (per mapel) → **Kokurikuler** → **Ekskul** → **Kesehatan & Kehadiran** → **Prestasi** → **Catatan** → **Cetak & PDF** → **Kunci rapor** → **Buat PDF**.
 

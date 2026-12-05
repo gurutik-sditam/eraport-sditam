@@ -86,23 +86,25 @@
 
   /* ---------- Tema, dimensi kokurikuler & ekskul level ---------- */
   App.page('lv-koku', {
-    title: c => 'Kokurikuler & Ekskul Level ' + c.level, level: true, allow: bolehLevel,
+    title: c => 'Tema & Dimensi Kokurikuler Level ' + c.level, level: true, allow: bolehTp,
     sub: () => 'Tema dan 2 dimensi berlaku otomatis untuk semua kelas di level ini',
     render: async (body, ctx, api) => {
       const d = await API.call('level.get', { level: ctx.level });
       if (!api.alive()) return;
       const set = d.set;
       const ro = roLevel();
+      const pengelola = App.isAdmin() || S.user.koorlev === ctx.level;
       let pilih = [set.dpl1, set.dpl2].filter(Boolean);
       body.innerHTML =
+        '<div class="banner warn">' + icon('alert') + '<div><b>Perhatian:</b> tema dan 2 dimensi ini dipakai bersama oleh <b>semua rombel kelas ' + ctx.level + '</b>. Bila diubah, deskripsi kokurikuler di rapor seluruh kelas ' + ctx.level + ' ikut berubah. Koordinasikan dengan koordinator level dan wali kelas lain.</div></div>' +
         '<div class="grid g-main">' +
         '<div class="card"><h3>Pilih 2 dimensi profil lulusan</h3><p class="card-sub">Klik kartu untuk memilih. Urutan pilihan = Dimensi 1 lalu Dimensi 2.</p>' +
         '<div class="grid g-2" id="dims">' + S.dimensi.map(x => '<div class="dim-card" role="button" tabindex="0" data-k="' + x.kode + '"><b><span class="badge" data-n style="margin-right:6px;display:none"></span>' + esc(x.nama) + '</b><ol>' + [1, 2, 3, 4, 5].filter(i => x['sub' + i]).map(i => '<li>' + esc(x['sub' + i]) + '</li>').join('') + '</ol></div>').join('') + '</div></div>' +
         '<div class="grid" style="align-content:start">' +
         '<div class="card"><h3>Tema kokurikuler</h3><p class="card-sub">Diisi manual, tampil di deskripsi rapor.</p><div class="field"><label for="tema">Tema</label><input class="input" id="tema" value="' + esc(set.tema) + '" placeholder="contoh: Aku Cinta Lingkungan"' + (ro ? ' disabled' : '') + '></div>' +
         '<div class="field"><label>Dimensi terpilih</label><div id="terpilih" class="small"></div></div></div>' +
-        '<div class="card"><h3>Ekstrakurikuler</h3><p class="card-sub">Bila dimatikan, menu ekskul disembunyikan dan bagian ekskul tidak dicetak di rapor level ini.</p>' +
-        '<label class="check" style="justify-content:space-between"><span>Ekskul aktif untuk kelas ' + ctx.level + '</span><span class="switch"><input type="checkbox" id="eks"' + (set.ekskul_aktif === 'Y' ? ' checked' : '') + (ro ? ' disabled' : '') + '><i></i></span></label></div>' +
+        (pengelola ? '<div class="card"><h3>Ekstrakurikuler</h3><p class="card-sub">Bila dimatikan, menu ekskul disembunyikan dan bagian ekskul tidak dicetak di rapor level ini.</p>' +
+        '<label class="check" style="justify-content:space-between"><span>Ekskul aktif untuk kelas ' + ctx.level + '</span><span class="switch"><input type="checkbox" id="eks"' + (set.ekskul_aktif === 'Y' ? ' checked' : '') + (ro ? ' disabled' : '') + '><i></i></span></label></div>' : '') +
         (ro ? '' : '<button class="btn btn-primary" id="simpan">' + icon('save') + 'Simpan pengaturan level</button>') +
         '</div></div>';
       const paint = () => {
@@ -125,14 +127,16 @@
       let dirty = false;
       $$('.dim-card', body).forEach(c => { c.onclick = () => toggle(c.dataset.k); c.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(c.dataset.k); } }; });
       $('#tema', body).oninput = () => { dirty = true; };
-      $('#eks', body).onchange = () => { dirty = true; };
+      const eksEl = $('#eks', body);
+      if (eksEl) eksEl.onchange = () => { dirty = true; };
       api.setGuard(() => dirty);
       const sb = $('#simpan', body);
       if (sb) sb.onclick = async () => {
         if (pilih.length !== 2) return UI.toast('Pilih tepat 2 dimensi.', 'warn');
+        if (!(await UI.confirm('Tema & dimensi kokurikuler akan berlaku untuk <b>semua rombel kelas ' + ctx.level + '</b>, dan deskripsi kokurikuler di rapor mereka ikut berubah. Lanjutkan menyimpan?', { ok: 'Ya, simpan' }))) return;
         await UI.busy(sb, async () => {
           try {
-            const r = await API.call('level.setSimpan', { level: ctx.level, tema: $('#tema', body).value, dpl1: pilih[0], dpl2: pilih[1], ekskul_aktif: $('#eks', body).checked ? 'Y' : 'N' });
+            const r = await API.call('level.setSimpan', { level: ctx.level, tema: $('#tema', body).value, dpl1: pilih[0], dpl2: pilih[1], ekskul_aktif: eksEl ? (eksEl.checked ? 'Y' : 'N') : set.ekskul_aktif });
             const ls = S.levelSet.find(l => Number(l.level) === Number(ctx.level));
             if (ls) Object.assign(ls, r);
             dirty = false;

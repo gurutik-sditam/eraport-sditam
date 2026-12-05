@@ -38,7 +38,10 @@
   const ABC = [{ v: 'A', l: 'A' }, { v: 'B', l: 'B' }, { v: 'C', l: 'C' }];
   const CAP = [{ v: 'SB', l: 'SB' }, { v: 'BSH', l: 'BSH' }, { v: 'MB', l: 'MB' }, { v: 'BB', l: 'BB' }];
 
-  async function loadRapor(kelasId) { return API.call('rapor.get', { kelas_id: kelasId }); }
+  const raporCache = k => ({ key: 'rapor:' + k, action: 'rapor.get', data: { kelas_id: k } });
+  const siswaCache = k => ({ key: 'siswa:' + k, action: 'siswa.get', data: { kelas_id: k } });
+  const pre = c => c.kelasId && API.cached(c.key || ('rapor:' + c.kelasId), 'rapor.get', { kelas_id: c.kelasId }).catch(() => { });
+  const preSiswa = c => c.kelasId && API.cached('siswa:' + c.kelasId, 'siswa.get', { kelas_id: c.kelasId }).catch(() => { });
   async function simpanRapor(kelasId, rows, keys, bagian) {
     const data = rows.map(r => { const o = { siswa_id: r.siswa_id }; keys.forEach(k => { o[k] = r[k]; }); return o; });
     const res = await API.call('rapor.simpan', { kelas_id: kelasId, rows: data, bagian: bagian });
@@ -134,13 +137,13 @@
     ['kerja_wali', 'Pekerjaan Wali', 140], ['alamat_wali', 'Alamat Wali', 180], ['telp', 'No. Telepon', 130]
   ];
   App.page('siswa', {
-    title: 'Data Siswa', kelas: true,
+    title: 'Data Siswa', kelas: true, prefetch: preSiswa,
     sub: c => (c.kelas ? c.kelas.label + ' · ' : '') + 'Tempel langsung dari Excel (urutan kolom sama seperti sheet Data Siswa)',
     render: async (body, ctx, api) => {
       if (!kelasCtx(ctx, body)) return;
       await App.gridPage(body, api, {
-        label: 'Data siswa',
-        load: () => API.call('siswa.get', { kelas_id: ctx.kelasId }),
+        label: 'Data siswa', autosave: true,
+        cache: siswaCache(ctx.kelasId),
         readOnly: m => m.terkunci || App.isArsip(),
         roMsg: terkunciMsg,
         title: m => m.rows.length + ' siswa',
@@ -179,8 +182,8 @@
       body.innerHTML = chips + '<div data-in><div class="sk" style="height:420px"></div></div>';
       const inner = $('[data-in]', body);
       await App.gridPage(inner, api, {
-        label: 'Nilai',
-        load: () => API.call('nilai.get', { kelas_id: ctx.kelasId, mapel_id: mid }),
+        label: 'Nilai', autosave: true,
+        cache: { key: 'nilai:' + ctx.kelasId + ':' + mid, action: 'nilai.get', data: { kelas_id: ctx.kelasId, mapel_id: mid } },
         readOnly: roNilai, roMsg: terkunciMsg,
         header: m => (!m.tps.length ? '<div class="banner warn">' + icon('info') + '<div><b>TP untuk ' + esc(m.mapel.nama_tampil) + ' belum diisi koordinator level.</b> Nilai STS/SAS tetap bisa diisi, tetapi deskripsi capaian baru muncul setelah TP diisi.' + (S.user.koorlev === k.level ? ' <a href="#/lv-tp?mapel=' + mid + '">Isi TP sekarang →</a>' : '') + '</div></div>' : ''),
         title: m => m.mapel.nama_tampil,
@@ -208,7 +211,7 @@
         },
         save: async rows => {
           const res = await API.call('nilai.simpan', { kelas_id: ctx.kelasId, mapel_id: mid, rows: rows.map(r => { const o = { siswa_id: r.siswa_id, sts: r.sts, sas: r.sas, desk_manual: r.desk_manual }; for (let i = 1; i <= 18; i++) if (r['tp' + i] !== undefined) o['tp' + i] = r['tp' + i]; return o; }) });
-          API.invalidate('dash');
+          API.invalidate('dash'); API.invalidate('rapor:' + ctx.kelasId);
           return res;
         }
       });
@@ -219,11 +222,11 @@
    * REKAP NILAI
    * ========================================================= */
   App.page('rekap', {
-    title: 'Rekap Nilai Akhir', kelas: true,
+    title: 'Rekap Nilai Akhir', kelas: true, prefetch: c => c.kelasId && API.cached('rekap:' + c.kelasId, 'rekap.get', { kelas_id: c.kelasId }).catch(() => { }),
     sub: c => (c.kelas ? c.kelas.label + ' · ' : '') + 'Nilai akhir seluruh mapel, rata-rata dan peringkat',
     render: async (body, ctx, api) => {
       if (!kelasCtx(ctx, body)) return;
-      const d = await API.call('rekap.get', { kelas_id: ctx.kelasId });
+      const d = await API.cached('rekap:' + ctx.kelasId, 'rekap.get', { kelas_id: ctx.kelasId });
       if (!api.alive()) return;
       const tsv = () => ['No\tNama\t' + d.mapel.map(m => m.singkatan).join('\t') + '\tRata-rata\tPeringkat']
         .concat(d.rows.map(r => [r.no_absen, r.nama].concat(d.mapel.map(m => r[m.mapel_id])).concat([r.rata, r.peringkat]).join('\t'))).join('\n');
@@ -241,14 +244,14 @@
    * KOKURIKULER
    * ========================================================= */
   App.page('koku', {
-    title: 'Kokurikuler', kelas: true,
+    title: 'Kokurikuler', kelas: true, prefetch: pre,
     sub: c => (c.kelas ? c.kelas.label + ' · ' : '') + 'Capaian 2 dimensi profil lulusan yang dipilih koordinator level',
     render: async (body, ctx, api) => {
       if (!kelasCtx(ctx, body)) return;
       await App.gridPage(body, api, {
-        label: 'Kokurikuler',
-        load: () => loadRapor(ctx.kelasId),
-        readOnly: m => roNilai(m) || !m.D1 || !m.D2, roMsg: m => (!m.D1 || !m.D2 ? 'Koordinator level belum memilih 2 dimensi kokurikuler.' : terkunciMsg(m)),
+        label: 'Kokurikuler', autosave: true,
+        cache: raporCache(ctx.kelasId),
+        readOnly: m => roNilai(m) || !m.D1 || !m.D2, roMsg: m => (!m.D1 || !m.D2 ? 'Tema & 2 dimensi kokurikuler belum dipilih. Pilih di menu Pengaturan Level → Tema & Dimensi.' : terkunciMsg(m)),
         header: m => '<div class="grid g-3" style="margin-bottom:18px">' +
           '<div class="stat lime"><div><div class="lbl">Tema kokurikuler</div><div class="val" style="font-size:17px">' + esc(m.levelSet.tema || 'Belum diisi') + '</div></div></div>' +
           '<div class="stat mint"><div><div class="lbl">Dimensi 1</div><div class="val" style="font-size:17px">' + esc(m.D1 ? m.D1.nama : 'Belum dipilih') + '</div></div></div>' +
@@ -276,7 +279,7 @@
    * EKSKUL
    * ========================================================= */
   App.page('ekskul', {
-    title: 'Ekstrakurikuler', kelas: true,
+    title: 'Ekstrakurikuler', kelas: true, prefetch: pre,
     sub: c => (c.kelas ? c.kelas.label + ' · ' : '') + 'Pramuka (wajib) dan maksimal 2 ekskul pilihan',
     render: async (body, ctx, api) => {
       const k = kelasCtx(ctx, body); if (!k) return;
@@ -284,8 +287,8 @@
       const pilihan = S.ekskul.filter(e => e.jenis !== 'WAJIB' && e.aktif !== 'N').map(e => ({ v: e.ekskul_id, l: e.nama }));
       const wajib = S.ekskul.find(e => e.jenis === 'WAJIB');
       await App.gridPage(body, api, {
-        label: 'Ekskul',
-        load: () => loadRapor(ctx.kelasId),
+        label: 'Ekskul', autosave: true,
+        cache: raporCache(ctx.kelasId),
         readOnly: roNilai, roMsg: terkunciMsg,
         frozen: 2,
         columns: () => [colNo, colNama,
@@ -306,14 +309,14 @@
    * KESEHATAN & KEHADIRAN
    * ========================================================= */
   App.page('kesehatan', {
-    title: 'Kesehatan & Kehadiran', kelas: true,
+    title: 'Kesehatan & Kehadiran', kelas: true, prefetch: pre,
     sub: c => (c.kelas ? c.kelas.label + ' · ' : '') + 'Saran kesehatan disusun otomatis dengan bahasa yang santun',
     render: async (body, ctx, api) => {
       if (!kelasCtx(ctx, body)) return;
       const hadir = k => ({ key: k, title: { sakit: 'Sakit', izin: 'Izin', alpa: 'Tanpa Ket.' }[k], sub: 'hari', width: 74, type: 'num', min: 0, max: 200, allow: ['-'] });
       await App.gridPage(body, api, {
-        label: 'Kesehatan',
-        load: () => loadRapor(ctx.kelasId),
+        label: 'Kesehatan', autosave: true,
+        cache: raporCache(ctx.kelasId),
         readOnly: roNilai, roMsg: terkunciMsg,
         frozen: 2,
         columns: () => [colNo, colNama,
@@ -338,13 +341,13 @@
    * PRESTASI
    * ========================================================= */
   App.page('prestasi', {
-    title: 'Prestasi', kelas: true,
+    title: 'Prestasi', kelas: true, prefetch: pre,
     sub: c => (c.kelas ? c.kelas.label + ' · ' : '') + 'Maksimal 3 prestasi per siswa — kosongkan bila tidak ada',
     render: async (body, ctx, api) => {
       if (!kelasCtx(ctx, body)) return;
       await App.gridPage(body, api, {
-        label: 'Prestasi',
-        load: () => loadRapor(ctx.kelasId),
+        label: 'Prestasi', autosave: true,
+        cache: raporCache(ctx.kelasId),
         readOnly: roNilai, roMsg: terkunciMsg,
         frozen: 2,
         columns: () => [colNo, colNama,
@@ -360,13 +363,13 @@
    * CATATAN WALI KELAS
    * ========================================================= */
   App.page('catatan', {
-    title: 'Catatan Wali Kelas', kelas: true,
+    title: 'Catatan Wali Kelas', kelas: true, prefetch: pre,
     sub: c => (c.kelas ? c.kelas.label + ' · ' : '') + 'Tersusun otomatis per anak dari nilai, sikap, kehadiran dan prestasi',
     render: async (body, ctx, api) => {
       if (!kelasCtx(ctx, body)) return;
       await App.gridPage(body, api, {
-        label: 'Catatan',
-        load: () => loadRapor(ctx.kelasId),
+        label: 'Catatan', autosave: true,
+        cache: raporCache(ctx.kelasId),
         readOnly: roNilai, roMsg: terkunciMsg,
         header: () => '<div class="banner info">' + icon('sparkle') + '<div>Catatan otomatis dibuat dari <b>Bank Kalimat</b>. Untuk menyunting, salin ke kolom manual lalu ubah seperlunya. Kolom manual yang kosong berarti memakai catatan otomatis.</div></div>',
         frozen: 2,
@@ -388,11 +391,11 @@
    * CETAK & PDF
    * ========================================================= */
   App.page('cetak', {
-    title: 'Cetak & PDF Rapor', kelas: true,
+    title: 'Cetak & PDF Rapor', kelas: true, prefetch: preSiswa,
     sub: c => (c.kelas ? c.kelas.label + ' · ' : '') + 'Kertas A4 — cetak biasa (TTD manual) atau PDF dengan TTD & stempel digital',
     render: async (body, ctx, api) => {
       if (!kelasCtx(ctx, body)) return;
-      const d = await API.call('siswa.get', { kelas_id: ctx.kelasId });
+      const d = await API.cached('siswa:' + ctx.kelasId, 'siswa.get', { kelas_id: ctx.kelasId });
       if (!api.alive()) return;
       const bisaKunci = S.kelasId === ctx.kelasId && !App.isArsip();
       const siswa = d.rows;
@@ -437,19 +440,25 @@
           } catch (e) { UI.toast(e.message, 'err'); }
         });
       };
-      $('#prev', body).onclick = async e => {
+      // Susun pratinjau (semua siswa, isi bawaan) di latar sejak halaman dibuka → klik "Pratinjau" terasa instan
+      const kunciCetak = (pilih, o, ttd) => 'cetak:' + ctx.kelasId + ':' + JSON.stringify([pilih, o, ttd]);
+      const ambilCetak = (pilih, o, ttd) => API.cached(kunciCetak(pilih, o, ttd), 'cetak.html', { kelas_id: ctx.kelasId, siswa_ids: pilih, opsi: o, ttd: ttd }, null, 60000);
+      if (ids().length) ambilCetak(ids(), opsi(), false).catch(() => { });
+      $('#prev', body).onclick = async () => {
         const pilih = ids(); if (!pilih.length) return UI.toast('Pilih minimal satu siswa.', 'warn');
-        await UI.busy(e.currentTarget, async () => {
-          try {
-            const r = await API.call('cetak.html', { kelas_id: ctx.kelasId, siswa_ids: pilih, opsi: opsi(), ttd: !!($('#pakaiTtd', body) || {}).checked });
-            const m = UI.modal({
-              title: 'Pratinjau rapor · ' + pilih.length + ' siswa', wide: true, body: '<iframe class="preview-frame" title="Pratinjau rapor"></iframe>',
-              actions: [{ label: 'Tutup' }, { label: 'Cetak (A4)', cls: 'btn-primary', icon: 'printer', onClick: () => { const f = $('iframe', m.el); f.contentWindow.focus(); f.contentWindow.print(); } }]
-            });
-            // Tampilan layar: halaman A4 putih di atas latar abu (tidak memengaruhi hasil cetak)
-            $('iframe', m.el).srcdoc = r.html.replace('</head>', '<style>@media screen{html{background:#8A9C96}body{padding:16px 0}.hal{background:#fff;width:210mm;min-height:297mm;margin:0 auto 16px;padding:12mm 13mm;box-shadow:0 6px 24px rgba(0,0,0,.25)}}</style></head>');
-          } catch (ex) { UI.toast(ex.message, 'err'); }
-        }, 'Menyusun rapor…');
+        const ttd = !!($('#pakaiTtd', body) || {}).checked;
+        const m = UI.modal({
+          title: 'Pratinjau rapor · ' + pilih.length + ' siswa', wide: true,
+          body: '<div class="preview-load" style="height:100%;display:grid;place-items:center;color:var(--muted)"><div style="text-align:center"><span class="spin" style="display:inline-block;width:28px;height:28px;border:3px solid var(--mint);border-right-color:transparent;border-radius:50%;animation:rot .7s linear infinite"></span><p>Menyusun rapor ' + pilih.length + ' siswa…</p></div></div><iframe class="preview-frame" title="Pratinjau rapor" style="display:none"></iframe>',
+          actions: [{ label: 'Tutup' }, { label: 'Cetak (A4)', cls: 'btn-primary', icon: 'printer', onClick: () => { const f = $('iframe', m.el); if (f.style.display === 'none') return UI.toast('Rapor masih disusun…', 'warn'); f.contentWindow.focus(); f.contentWindow.print(); } }]
+        });
+        try {
+          const r = await ambilCetak(pilih, opsi(), ttd);
+          const f = $('iframe', m.el); if (!f) return;
+          // Tampilan layar: halaman A4 putih di atas latar abu (tidak memengaruhi hasil cetak)
+          f.srcdoc = r.html.replace('</head>', '<style>@media screen{html{background:#8A9C96}body{padding:16px 0}.hal{background:#fff;width:210mm;min-height:297mm;margin:0 auto 16px;padding:12mm 13mm;box-shadow:0 6px 24px rgba(0,0,0,.25)}}</style></head>');
+          f.style.display = 'block'; const ld = $('.preview-load', m.el); if (ld) ld.remove();
+        } catch (ex) { m.close(); UI.toast(ex.message, 'err'); }
       };
       $('#pdf1', body).onclick = async e => {
         const pilih = ids(); if (!pilih.length) return UI.toast('Pilih minimal satu siswa.', 'warn');
