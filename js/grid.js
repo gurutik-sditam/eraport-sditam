@@ -205,7 +205,9 @@
       const ref = this.bar.querySelector('.ref'), val = this.bar.querySelector('.val'), st = this.bar.querySelector('.stat-txt');
       if (this.rows.length) {
         const col = this.cols[this.act.c];
-        ref.textContent = col.title + ' · ' + (this.act.r + 1);
+        const row = this.rows[this.act.r] || {};
+        const siapa = row.nama ? UI.namaRapi(row.nama) : 'Baris ' + (this.act.r + 1);
+        ref.innerHTML = esc(col.title) + '<small>' + esc(siapa) + '</small>';
         const e = this.errors[this.act.r + ':' + this.act.c];
         val.textContent = (e ? '⚠ ' + e + ' — ' : '') + this.disp(this.act.r, this.act.c);
         val.style.color = e ? 'var(--danger)' : '';

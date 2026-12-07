@@ -243,9 +243,10 @@ table.tbl .num { text-align: right; font-variant-numeric: tabular-nums; }
 .search svg { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: var(--faint); width: 18px; height: 18px; }
 
 /* ---------- Grid tempel-Excel ---------- */
-.xg-bar { display: flex; align-items: center; gap: 10px; background: #F2F7F4; border: 1px solid var(--border); border-bottom: 0; border-radius: 14px 14px 0 0; padding: 8px 12px; font-size: 13px; min-height: 40px; }
-.xg-bar .ref { font-weight: 800; color: var(--primary); min-width: 60px; }
-.xg-bar .val { flex: 1; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.xg-bar { display: flex; align-items: flex-start; gap: 12px; background: #F2F7F4; border: 1px solid var(--border); border-bottom: 0; border-radius: 14px 14px 0 0; padding: 10px 14px; font-size: 13.5px; min-height: 84px; }
+.xg-bar .ref { font-weight: 800; color: var(--primary); width: 190px; flex: none; line-height: 1.35; }
+.xg-bar .ref small { display: block; font-weight: 600; color: var(--muted); font-size: 12px; margin-top: 2px; }
+.xg-bar .val { flex: 1; color: var(--text); white-space: normal; line-height: 1.5; max-height: 6em; overflow-y: auto; padding-right: 6px; }
 .xg-bar .stat-txt { color: var(--muted); white-space: nowrap; }
 .xg { position: relative; overflow: auto; border: 1px solid var(--border); border-radius: 0 0 14px 14px; background: #fff; max-height: calc(100vh - 300px); min-height: 220px; outline: none; user-select: none; -webkit-user-select: none; }
 .xg:focus-visible { box-shadow: 0 0 0 3px rgba(92, 185, 138, .35); }
