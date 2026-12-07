@@ -36,7 +36,7 @@
   const colNo = { key: 'no_absen', title: 'No', width: 52, type: 'ro', center: true };
   const colNama = { key: 'nama', title: 'Nama Peserta Didik', width: 240, type: 'ro' };
   const ABC = [{ v: 'A', l: 'A' }, { v: 'B', l: 'B' }, { v: 'C', l: 'C' }];
-  const CAP = [{ v: 'SB', l: 'SB' }, { v: 'BSH', l: 'BSH' }, { v: 'MB', l: 'MB' }, { v: 'BB', l: 'BB' }];
+  const CAP = [{ v: 'SB', l: 'SB', d: 'Sangat Berkembang' }, { v: 'BSH', l: 'BSH', d: 'Berkembang Sesuai Harapan' }, { v: 'MB', l: 'MB', d: 'Sedang Berkembang' }, { v: 'BB', l: 'BB', d: 'Mulai Berkembang' }];
 
   const raporCache = k => ({ key: 'rapor:' + k, action: 'rapor.get', data: { kelas_id: k } });
   const siswaCache = k => ({ key: 'siswa:' + k, action: 'siswa.get', data: { kelas_id: k } });
@@ -262,9 +262,9 @@
           const sub = D => (D ? [1, 2, 3, 4, 5].filter(i => D['sub' + i]).map(i => ({ v: String(i), l: i + '. ' + D['sub' + i] })) : []);
           return [colNo, colNama,
             { key: 'sub1', title: 'Sub-dimensi 1', sub: m.D1 ? m.D1.nama : '', width: 260, edWidth: 560, type: 'select', options: sub(m.D1) },
-            { key: 'cap1', title: 'Capaian 1', width: 86, type: 'select', options: CAP, upper: true, center: true },
+            { key: 'cap1', title: 'Capaian 1', width: 86, type: 'select', options: CAP, upper: true, center: true, popWidth: 300 },
             { key: 'sub2', title: 'Sub-dimensi 2', sub: m.D2 ? m.D2.nama : '', width: 260, edWidth: 560, type: 'select', options: sub(m.D2) },
-            { key: 'cap2', title: 'Capaian 2', width: 86, type: 'select', options: CAP, upper: true, center: true },
+            { key: 'cap2', title: 'Capaian 2', width: 86, type: 'select', options: CAP, upper: true, center: true, popWidth: 300 },
             { key: 'koku_auto', title: 'Deskripsi otomatis', width: 480, type: 'ro', display: (v, r) => (r._ubah ? '↻ akan diperbarui setelah disimpan' : v) },
             { key: 'koku_manual', title: 'Deskripsi manual (opsional)', width: 280, edWidth: 560 }];
         },

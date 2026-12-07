@@ -26,7 +26,7 @@
     row.push(cell); rows.push(row);
     return rows;
   }
-  const normOpts = o => (o || []).map(x => (typeof x === 'object' ? { v: String(x.v), l: String(x.l == null ? x.v : x.l) } : { v: String(x), l: String(x) }));
+  const normOpts = o => (o || []).map(x => (typeof x === 'object' ? { v: String(x.v), l: String(x.l == null ? x.v : x.l), d: x.d || '' } : { v: String(x), l: String(x), d: '' }));
 
   class Grid {
     constructor(host, opt) {
@@ -127,11 +127,20 @@
         '<div class="xg" tabindex="0" role="grid" aria-label="' + esc(this.opt.label || 'Tabel isian') + '" style="' + (this.opt.maxHeight ? 'max-height:' + this.opt.maxHeight : '') + '">' +
         '<table style="width:' + this.totalW + 'px"><colgroup><col style="width:44px">' + cols.map(c => '<col style="width:' + (c.width || 110) + 'px">').join('') + '</colgroup>' +
         '<thead><tr><th class="rn" title="Pilih semua">#</th>' + th + '</tr></thead><tbody></tbody></table>' +
-        '<input class="xg-ed" type="text" autocomplete="off" spellcheck="false" list="' + this.dlId + '"><datalist id="' + this.dlId + '"></datalist></div>';
+        '<input class="xg-ed" type="text" autocomplete="off" spellcheck="false" role="combobox" aria-autocomplete="list" aria-controls="' + this.dlId + '"></div>';
       this.wrap = this.host.querySelector('.xg');
       this.tbody = this.wrap.querySelector('tbody');
       this.ed = this.wrap.querySelector('.xg-ed');
-      this.dl = this.wrap.querySelector('datalist');
+      // Daftar pilihan buatan sendiri (teks tampil penuh, bisa dibaca sebelum dipilih)
+      this.pop = document.createElement('div');
+      this.pop.className = 'xg-pop'; this.pop.id = this.dlId; this.pop.setAttribute('role', 'listbox');
+      document.body.appendChild(this.pop);
+      this.pop.addEventListener('mousedown', e => {
+        e.preventDefault();
+        const it = e.target.closest('[data-i]'); if (!it) return;
+        this.pilih(Number(it.dataset.i), true);
+      });
+      this.pop.addEventListener('mousemove', e => { const it = e.target.closest('[data-i]'); if (it) this.sorot(Number(it.dataset.i), false); });
       this.bar = this.host.querySelector('.xg-bar');
       this.renderBody();
       this.bind();
@@ -245,6 +254,8 @@
         e.preventDefault();
         if (this.editing) this.commit();
         const r = Number(td.parentNode.dataset.r), c = Number(td.dataset.c);
+        const sudahAktif = r === this.act.r && c === this.act.c && r === this.anc.r && c === this.anc.c;
+        if (sudahAktif && !e.shiftKey && this.punyaDaftar(this.cols[c])) { setTimeout(() => this.startEdit(null), 0); return; }
         if (e.shiftKey) this.act = { r: r, c: c }; else { this.anc = { r: r, c: c }; this.act = { r: r, c: c }; }
         this.dragging = true;
         this.paint();
@@ -261,6 +272,7 @@
       window.addEventListener('mouseup', this._up);
       w.addEventListener('dblclick', e => { if (e.target.closest('td[data-c]')) this.startEdit(null); });
       w.addEventListener('keydown', e => this.onKey(e));
+      w.addEventListener('scroll', () => { if (this.popOpen) this.tutupDaftar(); }, { passive: true });
       w.addEventListener('paste', e => {
         if (this.editing) return;
         e.preventDefault();
@@ -269,7 +281,10 @@
       w.addEventListener('copy', e => { if (this.editing) return; e.preventDefault(); e.clipboardData.setData('text/plain', this.selText()); UI.toast('Sel disalin', 'ok', 1000); });
       w.addEventListener('cut', e => { if (this.editing) return; e.preventDefault(); e.clipboardData.setData('text/plain', this.selText()); this.clearSel(); });
       const ed = this.ed;
+      ed.addEventListener('input', () => { if (this.popOpen) this.isiDaftar(ed.value); });
       ed.addEventListener('keydown', e => {
+        if (this.popOpen && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); e.stopPropagation(); this.sorot(this.hi + (e.key === 'ArrowDown' ? 1 : -1), true); return; }
+        if (this.popOpen && e.key === 'Enter' && this.hi >= 0) { e.preventDefault(); e.stopPropagation(); this.pilih(this.hi, true); return; }
         if (e.key === 'Enter') { e.preventDefault(); this.commit(); this.move(e.shiftKey ? -1 : 1, 0); }
         else if (e.key === 'Tab') { e.preventDefault(); this.commit(); this.move(0, e.shiftKey ? -1 : 1); }
         else if (e.key === 'Escape') { e.preventDefault(); this.cancel(); }
@@ -279,7 +294,50 @@
       ed.addEventListener('blur', () => { if (this.editing) this.commit(true); });
       ed.addEventListener('paste', e => e.stopPropagation());
     }
-    destroy() { window.removeEventListener('mouseup', this._up); }
+    destroy() { window.removeEventListener('mouseup', this._up); if (this.pop) this.pop.remove(); }
+    punyaDaftar(col) { return col.type === 'select' || !!col.suggest; }
+    /** Tampilkan daftar pilihan; bila ada ketikan, saring yang cocok. */
+    isiDaftar(q) {
+      const col = this.cols[this.act.c];
+      const all = col.suggest ? normOpts(col.suggest) : this.opts(col, this.rows[this.act.r]);
+      const cur = String(this.rows[this.act.r][col.key] == null ? '' : this.rows[this.act.r][col.key]);
+      const t = String(q || '').trim().toLowerCase();
+      this.popItems = t ? all.filter(o => o.l.toLowerCase().indexOf(t) >= 0 || o.v.toLowerCase() === t) : all;
+      if (!this.popItems.length) this.popItems = all;
+      this.pop.innerHTML = '<div class="xg-pop-h">' + esc(col.title) + (col.sub ? ' · ' + esc(col.sub) : '') + '</div>' +
+        this.popItems.map((o, i) => '<div class="xg-opt' + (o.v === cur ? ' cur' : '') + '" role="option" data-i="' + i + '">' +
+          '<span class="xg-opt-l">' + esc(o.l) + (o.d ? ' <small style="color:var(--muted);font-weight:500">— ' + esc(o.d) + '</small>' : '') + '</span>' + (o.v === cur ? '<span class="xg-opt-ok">✓</span>' : '') + '</div>').join('');
+      let hi = this.popItems.findIndex(o => o.v === cur);
+      if (t || hi < 0) hi = 0;
+      this.sorot(hi, true);
+    }
+    sorot(i, gulir) {
+      if (!this.popItems || !this.popItems.length) return;
+      this.hi = Math.max(0, Math.min(this.popItems.length - 1, i));
+      Array.from(this.pop.querySelectorAll('.xg-opt')).forEach((el, j) => {
+        el.classList.toggle('on', j === this.hi);
+        if (j === this.hi && gulir) el.scrollIntoView({ block: 'nearest' });
+      });
+    }
+    pilih(i, lanjut) {
+      const o = this.popItems && this.popItems[i]; if (!o) return;
+      this.ed.value = o.l;
+      this.commit();
+      if (lanjut) this.move(1, 0);
+    }
+    bukaDaftar(td) {
+      const col = this.cols[this.act.c];
+      const tr = td.getBoundingClientRect();
+      const w = Math.max(tr.width, col.popWidth || (col.type === 'select' && col.edWidth ? col.edWidth : 300));
+      this.pop.style.width = Math.min(w, window.innerWidth - 24) + 'px';
+      this.pop.style.left = Math.max(12, Math.min(tr.left, window.innerWidth - w - 12)) + 'px';
+      this.pop.style.display = 'block';
+      this.popOpen = true;
+      this.isiDaftar(this.typeMode ? this.ed.value : '');
+      const ph = this.pop.offsetHeight, bawah = window.innerHeight - tr.bottom - 8;
+      this.pop.style.top = (bawah >= ph || bawah >= tr.top ? tr.bottom + 4 : Math.max(8, tr.top - ph - 4)) + 'px';
+    }
+    tutupDaftar() { if (this.pop) this.pop.style.display = 'none'; this.popOpen = false; this.hi = -1; }
     onKey(e) {
       if (this.editing || !this.rows.length) return;
       const k = e.key, ctrl = e.ctrlKey || e.metaKey;
@@ -331,25 +389,23 @@
       ed.style.top = (tr.top - xr.top + this.wrap.scrollTop) + 'px';
       ed.style.width = Math.max(tr.width, col.edWidth || 0) + 'px';
       ed.style.height = tr.height + 'px';
-      if (col.type === 'select' || col.suggest) {
-        this.dl.innerHTML = (col.suggest ? normOpts(col.suggest) : this.opts(col, this.rows[r])).map(o => '<option value="' + esc(o.l) + '">' + (o.v !== o.l ? esc(o.v) : '') + '</option>').join('');
-        ed.setAttribute('list', this.dlId);
-      } else ed.removeAttribute('list');
       ed.value = initial != null ? initial : this.disp(r, c);
       ed.style.display = 'block';
       this.editing = true;
       this.typeMode = initial != null;
       ed.focus();
       if (initial == null) ed.select(); else ed.setSelectionRange(ed.value.length, ed.value.length);
+      if (this.punyaDaftar(col)) this.bukaDaftar(td); else this.tutupDaftar();
     }
     commit(fromBlur) {
       if (!this.editing) return;
       this.editing = false;
       this.ed.style.display = 'none';
+      this.tutupDaftar();
       this.setCells([{ r: this.act.r, c: this.act.c, v: this.ed.value }]);
       if (!fromBlur) this.wrap.focus({ preventScroll: true });
     }
-    cancel() { this.editing = false; this.ed.style.display = 'none'; this.wrap.focus({ preventScroll: true }); }
+    cancel() { this.editing = false; this.ed.style.display = 'none'; this.tutupDaftar(); this.wrap.focus({ preventScroll: true }); }
 
     setCells(changes) {
       const batch = [];
