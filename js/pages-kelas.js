@@ -447,16 +447,75 @@
       $('#prev', body).onclick = async () => {
         const pilih = ids(); if (!pilih.length) return UI.toast('Pilih minimal satu siswa.', 'warn');
         const ttd = !!($('#pakaiTtd', body) || {}).checked;
+        const namaOf = {}; siswa.forEach(x => { namaOf[x.siswa_id] = x.no_absen + '. ' + UI.namaRapi(x.nama); });
+        let urut = [], pos = 0, doc = null;
         const m = UI.modal({
-          title: 'Pratinjau rapor · ' + pilih.length + ' siswa', wide: true,
-          body: '<div class="preview-load" style="height:100%;display:grid;place-items:center;color:var(--muted)"><div style="text-align:center"><span class="spin" style="display:inline-block;width:28px;height:28px;border:3px solid var(--mint);border-right-color:transparent;border-radius:50%;animation:rot .7s linear infinite"></span><p>Menyusun rapor ' + pilih.length + ' siswa…</p></div></div><iframe class="preview-frame" title="Pratinjau rapor" style="display:none"></iframe>',
-          actions: [{ label: 'Tutup' }, { label: 'Cetak (A4)', cls: 'btn-primary', icon: 'printer', onClick: () => { const f = $('iframe', m.el); if (f.style.display === 'none') return UI.toast('Rapor masih disusun…', 'warn'); f.contentWindow.focus(); f.contentWindow.print(); } }]
+          title: 'Pratinjau rapor', wide: true,
+          body: '<div class="pv-nav" style="display:none;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap">' +
+            '<button class="btn btn-ghost btn-sm" data-pv="prev" aria-label="Siswa sebelumnya">' + icon('chevL') + 'Sebelumnya</button>' +
+            '<select class="select" data-pv="pilih" style="width:auto;min-height:36px;max-width:340px" aria-label="Pilih siswa"></select>' +
+            '<button class="btn btn-ghost btn-sm" data-pv="next" aria-label="Siswa berikutnya">Berikutnya<span style="display:inline-flex;transform:rotate(180deg)">' + icon('chevL') + '</span></button>' +
+            '<span class="small muted" data-pv="info"></span><span style="flex:1"></span>' +
+            '<label class="check" style="min-height:0;font-size:13px"><input type="checkbox" data-pv="semua">Tampilkan semua siswa</label></div>' +
+            '<div class="preview-load" style="height:calc(100% - 50px);display:grid;place-items:center;color:var(--muted)"><div style="text-align:center"><span class="spin" style="display:inline-block;width:28px;height:28px;border:3px solid var(--mint);border-right-color:transparent;border-radius:50%;animation:rot .7s linear infinite"></span><p>Menyusun rapor ' + pilih.length + ' siswa…</p></div></div>' +
+            '<iframe class="preview-frame" title="Pratinjau rapor" style="display:none;height:calc(100% - 50px)"></iframe>',
+          onClose: () => document.removeEventListener('keydown', panah),
+          actions: [{ label: 'Tutup' },
+            { label: 'Cetak siswa ini', cls: 'btn-ghost', icon: 'printer', onClick: () => cetak(false) },
+            { label: 'Cetak semua (' + pilih.length + ')', cls: 'btn-primary', icon: 'printer', onClick: () => cetak(true) }]
         });
+        const q = k => $('[data-pv="' + k + '"]', m.el);
+        const tampil = semua => {
+          if (!doc) return;
+          const hs = Array.from(doc.querySelectorAll('.hal[data-s]'));
+          hs.forEach(h => { h.classList.toggle('sembunyi', !semua && h.dataset.s !== urut[pos]); h.classList.remove('ujung'); });
+          // halaman terakhir yang tampil tidak boleh memaksa pindah halaman (agar tidak ada lembar kosong)
+          const vis = hs.filter(h => !h.classList.contains('sembunyi'));
+          if (vis.length) vis[vis.length - 1].classList.add('ujung');
+        };
+        const ke = i => {
+          if (!urut.length) return;
+          pos = Math.max(0, Math.min(urut.length - 1, i));
+          q('semua').checked = false;
+          tampil(false);
+          q('pilih').value = urut[pos];
+          q('info').textContent = 'Siswa ' + (pos + 1) + ' dari ' + urut.length;
+          q('prev').disabled = pos === 0; q('next').disabled = pos === urut.length - 1;
+          const f = $('iframe', m.el); if (f && f.contentWindow) f.contentWindow.scrollTo(0, 0);
+        };
+        const cetak = semua => {
+          const f = $('iframe', m.el);
+          if (!doc) return UI.toast('Rapor masih disusun…', 'warn');
+          tampil(semua);
+          f.contentWindow.focus(); f.contentWindow.print();
+          // kembali ke tampilan sebelumnya setelah dialog cetak ditutup
+          setTimeout(() => tampil(q('semua').checked), 500);
+        };
+        const panah = e => {
+          if (!doc || e.target.tagName === 'SELECT' || e.target.tagName === 'INPUT') return;
+          if (e.key === 'ArrowRight') { e.preventDefault(); ke(pos + 1); }
+          if (e.key === 'ArrowLeft') { e.preventDefault(); ke(pos - 1); }
+        };
+        document.addEventListener('keydown', panah);
         try {
           const r = await ambilCetak(pilih, opsi(), ttd);
           const f = $('iframe', m.el); if (!f) return;
+          f.onload = () => {
+            doc = f.contentDocument;
+            doc.addEventListener('keydown', panah);
+            urut = [];
+            Array.from(doc.querySelectorAll('.hal[data-s]')).forEach(h => { if (urut.indexOf(h.dataset.s) < 0) urut.push(h.dataset.s); });
+            q('pilih').innerHTML = urut.map(id => '<option value="' + esc(id) + '">' + esc(namaOf[id] || id) + '</option>').join('');
+            q('pilih').onchange = e => ke(urut.indexOf(e.target.value));
+            q('prev').onclick = () => ke(pos - 1);
+            q('next').onclick = () => ke(pos + 1);
+            q('semua').onchange = e => { tampil(e.target.checked); q('info').textContent = e.target.checked ? 'Semua ' + urut.length + ' siswa' : 'Siswa ' + (pos + 1) + ' dari ' + urut.length; };
+            $('.pv-nav', m.el).style.display = urut.length > 1 ? 'flex' : 'none';
+            if (urut.length < 2) { const b = $$('.modal-f .btn', m.el).find(x => /siswa ini/.test(x.textContent)); if (b) b.style.display = 'none'; f.style.height = '100%'; }
+            ke(0);
+          };
           // Tampilan layar: halaman A4 putih di atas latar abu (tidak memengaruhi hasil cetak)
-          f.srcdoc = r.html.replace('</head>', '<style>@media screen{html{background:#8A9C96}body{padding:16px 0}.hal{background:#fff;width:210mm;min-height:297mm;margin:0 auto 16px;padding:12mm 13mm;box-shadow:0 6px 24px rgba(0,0,0,.25)}}</style></head>');
+          f.srcdoc = r.html.replace('</head>', '<style>.hal.sembunyi{display:none!important}.hal.ujung{page-break-after:auto!important;break-after:auto!important}@media screen{html{background:#8A9C96}body{padding:16px 0}.hal{background:#fff;width:210mm;min-height:297mm;margin:0 auto 16px;padding:12mm 13mm;box-shadow:0 6px 24px rgba(0,0,0,.25)}}</style></head>');
           f.style.display = 'block'; const ld = $('.preview-load', m.el); if (ld) ld.remove();
         } catch (ex) { m.close(); UI.toast(ex.message, 'err'); }
       };
