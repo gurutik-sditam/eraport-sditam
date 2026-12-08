@@ -89,6 +89,8 @@
       const col = this.cols[c], row = this.rows[r];
       const key = r + ':' + c;
       if (!this.colEditable(c)) { delete this.errors[key]; return; }
+      // baris yang kosong seluruhnya tidak dianggap salah (dipakai di Data Siswa)
+      if (this.opt.skipEmptyRows && this.rowKosong(r)) { delete this.errors[key]; return; }
       const v = String(row[col.key] == null ? '' : row[col.key]);
       let e = null;
       if (v === '') { if (col.required) e = 'Wajib diisi'; }
@@ -102,6 +104,10 @@
       else if (col.type === 'select') { if (!this.opts(col, row).some(o => o.v === v)) e = 'Pilihan tidak dikenal'; }
       if (!e && col.validate) e = col.validate(v, row) || null;
       if (e) this.errors[key] = e; else delete this.errors[key];
+    }
+    rowKosong(r) {
+      const row = this.rows[r];
+      return this.cols.every((col, i) => !this.colEditable(i) || String(row[col.key] == null ? '' : row[col.key]).trim() === '');
     }
     validateAll() { this.errors = {}; for (let r = 0; r < this.rows.length; r++) for (let c = 0; c < this.cols.length; c++) this.validate(r, c); }
     errorCount() { return Object.keys(this.errors).length; }

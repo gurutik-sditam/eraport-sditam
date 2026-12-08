@@ -402,7 +402,7 @@
     let upd = null;
     grid = new Grid($('[data-grid]', body), {
       columns: cfg.columns(meta), rows: meta.rows, frozen: cfg.frozen == null ? 2 : cfg.frozen, readOnly: ro,
-      allowAdd: cfg.allowAdd, newRow: cfg.newRow, label: cfg.label, roMsg: cfg.roMsg ? cfg.roMsg(meta) : '',
+      allowAdd: cfg.allowAdd, newRow: cfg.newRow, skipEmptyRows: !!cfg.skipEmptyRows, label: cfg.label, roMsg: cfg.roMsg ? cfg.roMsg(meta) : '',
       onRowChange: cfg.onRowChange ? (row, r) => cfg.onRowChange(row, r, meta) : null,
       onChange: () => upd && upd(),
       onPaste: () => upd && upd.autoSimpan && upd.autoSimpan()

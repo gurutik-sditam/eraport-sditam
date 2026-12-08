@@ -14,8 +14,8 @@
     if (!ctx.kelasId) { noKelas(body); return null; }
     return ctx.kelas;
   }
-  function terkunciMsg(m) { return m.terkunci ? 'Rapor kelas ini sudah DIKUNCI wali kelas. Buka kunci di menu Cetak & PDF untuk mengubah.' : (App.isArsip() ? 'Tahun ajaran arsip hanya dapat dilihat.' : 'Admin hanya dapat melihat. Pengisian dilakukan oleh wali kelas.'); }
-  function roNilai(m) { return m.terkunci || App.isArsip() || (App.isAdmin() && S.kelasId !== App.kelasAktif()); }
+  function terkunciMsg(m) { return m.terkunci ? 'Rapor kelas ini sudah DIKUNCI wali kelas. Wali kelas dapat membuka kunci di menu Cetak & PDF.' : 'Tahun ajaran arsip hanya dapat dilihat.'; }
+  function roNilai(m) { return m.terkunci || App.isArsip(); }
   function hitungNA(row) {
     const set = S.sekolah || {};
     const tps = [];
@@ -147,8 +147,8 @@
         readOnly: m => m.terkunci || App.isArsip(),
         roMsg: terkunciMsg,
         title: m => m.rows.length + ' siswa',
-        subtitle: () => 'Salin dari Excel mulai kolom <b>NO</b> sampai <b>TELEPON</b>, klik sel <b>No</b> baris 1, lalu tekan <span class="kbd">Ctrl</span>+<span class="kbd">V</span>. Siswa baru otomatis bertambah.',
-        frozen: 4, allowAdd: true, newRow: i => ({ no_absen: String(i + 1) }),
+        subtitle: () => 'Salin dari Excel mulai kolom <b>NO</b> sampai <b>TELEPON</b>, klik sel <b>No</b> baris 1, lalu tekan <span class="kbd">Ctrl</span>+<span class="kbd">V</span>. Siswa baru otomatis bertambah.<br>Nilai melekat pada siswa berdasarkan <b>NISN</b>, bukan nomor baris — menempel ulang dengan urutan berbeda tidak akan menukar nilai antar-anak.',
+        frozen: 4, allowAdd: true, skipEmptyRows: true, newRow: () => ({}),
         columns: () => SISWA_COLS.map(c => {
           const o = { key: c[0], title: c[1], width: c[2] };
           if (c[3] === 'num') Object.assign(o, { type: 'num', min: 1, max: 99 });
@@ -158,8 +158,25 @@
           return o;
         }),
         tools: (m, grid, ro) => ro ? [] : [{ label: 'Tambah baris', icon: 'plus', onClick: () => grid.addRow() }],
-        save: async rows => {
-          const res = await API.call('siswa.simpan', { kelas_id: ctx.kelasId, rows: rows.filter(r => r.nama || r.nisn) });
+        save: async (rows, meta, grid) => {
+          const kosong = r => SISWA_COLS.every(c => String(r[c[0]] == null ? '' : r[c[0]]).trim() === '');
+          // Siswa lama yang tidak ada lagi di tabel (barisnya dikosongkan, atau tertimpa siswa lain dengan NISN berbeda)
+          // = dikeluarkan dari daftar kelas. Pencocokan sama seperti server: berdasarkan NISN.
+          const isi = grid.rows.filter(r => !kosong(r));
+          const nisnBaru = {}; isi.forEach(r => { const n = String(r.nisn || '').trim(); if (n) nisnBaru[n] = true; });
+          const hapus = grid.orig.filter(o => {
+            if (!o.siswa_id) return false;
+            const n = String(o.nisn || '').trim();
+            if (n) return !nisnBaru[n];
+            return !isi.some(r => r.siswa_id === o.siswa_id);
+          });
+          if (hapus.length) {
+            const nama = hapus.map(o => o.nama).filter(Boolean);
+            await App.konfirmasiSimpan('<b>' + hapus.length + ' siswa lama</b> tidak ada lagi di tabel dan akan <b>dikeluarkan dari daftar kelas</b>' +
+              (nama.length ? ':<br><span class="small">' + nama.slice(0, 8).map(esc).join(', ') + (nama.length > 8 ? ', dan ' + (nama.length - 8) + ' lainnya' : '') + '</span>' : '.') +
+              '<br><br>Nilai mereka <b>tidak dihapus</b>. Bila NISN yang sama ditempel lagi, siswa dan nilainya kembali. Untuk siswa yang pindah sekolah, gunakan menu <b>Mutasi</b>.', 'Ya, simpan');
+          }
+          const res = await API.call('siswa.simpan', { kelas_id: ctx.kelasId, rows: rows.filter(r => !kosong(r)), hapus: hapus.map(r => r.siswa_id) });
           API.invalidate();
           return res;
         }
