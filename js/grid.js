@@ -154,6 +154,7 @@
       if (col.type === 'calc') cls += 'calc ';
       else if (!this.editable(r, c)) cls += 'ro ';
       if (col.type === 'num' || col.type === 'dec' || col.center) cls += 'num ';
+      if (this.punyaDaftar(col) && this.editable(r, c)) cls += 'pil ';
       if (this.dirtyCells.has(r + ':' + c)) cls += 'dirty ';
       if (this.errors[r + ':' + c]) cls += 'err ';
       return cls;
@@ -256,9 +257,9 @@
         e.preventDefault();
         if (this.editing) this.commit();
         const r = Number(td.parentNode.dataset.r), c = Number(td.dataset.c);
-        const sudahAktif = r === this.act.r && c === this.act.c && r === this.anc.r && c === this.anc.c;
-        if (sudahAktif && !e.shiftKey && this.punyaDaftar(this.cols[c])) { setTimeout(() => this.startEdit(null), 0); return; }
         if (e.shiftKey) this.act = { r: r, c: c }; else { this.anc = { r: r, c: c }; this.act = { r: r, c: c }; }
+        // kolom pilihan: klik sekali (tanpa menyeret) langsung membuka daftar
+        this._klikDaftar = !e.shiftKey && this.punyaDaftar(this.cols[c]) && this.editable(r, c) ? { r: r, c: c } : null;
         this.dragging = true;
         this.paint();
         w.focus({ preventScroll: true });
@@ -270,11 +271,19 @@
         const r = Number(td.parentNode.dataset.r), c = Number(td.dataset.c);
         if (r !== this.act.r || c !== this.act.c) { this.act = { r: r, c: c }; this.paint(); }
       });
-      this._up = () => { this.dragging = false; };
+      this._up = () => {
+        this.dragging = false;
+        const k = this._klikDaftar; this._klikDaftar = null;
+        if (k && k.r === this.act.r && k.c === this.act.c && k.r === this.anc.r && k.c === this.anc.c && !this.editing) setTimeout(() => this.startEdit(null), 0);
+      };
       window.addEventListener('mouseup', this._up);
       w.addEventListener('dblclick', e => { if (e.target.closest('td[data-c]')) this.startEdit(null); });
       w.addEventListener('keydown', e => this.onKey(e));
-      w.addEventListener('scroll', () => { if (this.popOpen) this.tutupDaftar(); }, { passive: true });
+      // saat tabel bergeser, daftar pilihan ikut pindah (bukan ditutup) — penting di layar laptop
+      w.addEventListener('scroll', () => { if (this.popOpen) this.posisiDaftar(); }, { passive: true });
+      this._rs = () => { if (this.popOpen) this.posisiDaftar(); };
+      window.addEventListener('resize', this._rs);
+      window.addEventListener('scroll', this._rs, { passive: true });
       w.addEventListener('paste', e => {
         if (this.editing) return;
         e.preventDefault();
@@ -296,7 +305,7 @@
       ed.addEventListener('blur', () => { if (this.editing) this.commit(true); });
       ed.addEventListener('paste', e => e.stopPropagation());
     }
-    destroy() { window.removeEventListener('mouseup', this._up); if (this.pop) this.pop.remove(); }
+    destroy() { window.removeEventListener('mouseup', this._up); window.removeEventListener('resize', this._rs); window.removeEventListener('scroll', this._rs); if (this.pop) this.pop.remove(); }
     punyaDaftar(col) { return col.type === 'select' || !!col.suggest; }
     /** Tampilkan daftar pilihan; bila ada ketikan, saring yang cocok. */
     isiDaftar(q) {
@@ -327,15 +336,25 @@
       this.commit();
       if (lanjut) this.move(1, 0);
     }
-    bukaDaftar(td) {
-      const col = this.cols[this.act.c];
-      const tr = td.getBoundingClientRect();
-      const w = Math.max(tr.width, col.popWidth || (col.type === 'select' && col.edWidth ? col.edWidth : 300));
-      this.pop.style.width = Math.min(w, window.innerWidth - 24) + 'px';
-      this.pop.style.left = Math.max(12, Math.min(tr.left, window.innerWidth - w - 12)) + 'px';
+    bukaDaftar() {
       this.pop.style.display = 'block';
       this.popOpen = true;
       this.isiDaftar(this.typeMode ? this.ed.value : '');
+      this.posisiDaftar();
+      requestAnimationFrame(() => { if (this.popOpen) this.posisiDaftar(); });
+    }
+    /** Letakkan daftar tepat di bawah (atau di atas) sel aktif, mengikuti posisi terkini. */
+    posisiDaftar() {
+      const td = this.td(this.act.r, this.act.c); if (!td) return;
+      const col = this.cols[this.act.c];
+      const tr = td.getBoundingClientRect();
+      // posisikan ulang kotak isian agar tetap menempel di sel
+      const xr = this.wrap.getBoundingClientRect();
+      this.ed.style.left = (tr.left - xr.left + this.wrap.scrollLeft) + 'px';
+      this.ed.style.top = (tr.top - xr.top + this.wrap.scrollTop) + 'px';
+      const w = Math.min(Math.max(tr.width, col.popWidth || (col.type === 'select' && col.edWidth ? col.edWidth : 300)), window.innerWidth - 24);
+      this.pop.style.width = w + 'px';
+      this.pop.style.left = Math.max(12, Math.min(tr.left, window.innerWidth - w - 12)) + 'px';
       const ph = this.pop.offsetHeight, bawah = window.innerHeight - tr.bottom - 8;
       this.pop.style.top = (bawah >= ph || bawah >= tr.top ? tr.bottom + 4 : Math.max(8, tr.top - ph - 4)) + 'px';
     }
@@ -397,7 +416,7 @@
       this.typeMode = initial != null;
       ed.focus();
       if (initial == null) ed.select(); else ed.setSelectionRange(ed.value.length, ed.value.length);
-      if (this.punyaDaftar(col)) this.bukaDaftar(td); else this.tutupDaftar();
+      if (this.punyaDaftar(col)) this.bukaDaftar(); else this.tutupDaftar();
     }
     commit(fromBlur) {
       if (!this.editing) return;

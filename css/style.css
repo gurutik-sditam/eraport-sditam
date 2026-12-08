@@ -266,6 +266,9 @@ table.tbl .num { text-align: right; font-variant-numeric: tabular-nums; }
 .xg td.dirty { background: #FFFBE8; }
 .xg td.err { background: var(--danger-50) !important; color: var(--danger); box-shadow: inset 0 0 0 1px rgba(201, 56, 56, .45); }
 .xg td.sel { background: #DDF0E5 !important; }
+.xg td.pil { padding-right: 22px; position: relative; }
+.xg td.pil::after { content: '▾'; position: absolute; right: 7px; top: 50%; transform: translateY(-50%); color: var(--faint); font-size: 12px; }
+.xg td.pil.act::after { color: var(--primary); }
 .xg td.act { box-shadow: inset 0 0 0 2px var(--primary) !important; background: #fff !important; }
 .xg td.act.err { background: var(--danger-50) !important; }
 .xg tr.out td { opacity: .45; }

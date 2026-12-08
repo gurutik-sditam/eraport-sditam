@@ -67,7 +67,7 @@
     el.className = 'toast ' + (type || 'ok');
     el.innerHTML = icon(type === 'err' ? 'alert' : type === 'warn' ? 'info' : 'check') + '<div>' + esc(msg) + '</div>';
     box.appendChild(el);
-    setTimeout(() => { el.classList.add('hide'); setTimeout(() => el.remove(), 220); }, ms || (type === 'err' ? 6000 : 3200));
+    setTimeout(() => { el.classList.add('hide'); setTimeout(() => el.remove(), 220); }, ms || (type === 'err' ? Math.max(6000, String(msg).length * 70) : 3200));
   }
 
   function modal(opt) {
