@@ -133,7 +133,8 @@
         '<div class="xg" tabindex="0" role="grid" aria-label="' + esc(this.opt.label || 'Tabel isian') + '" style="' + (this.opt.maxHeight ? 'max-height:' + this.opt.maxHeight : '') + '">' +
         '<table style="width:' + this.totalW + 'px"><colgroup><col style="width:44px">' + cols.map(c => '<col style="width:' + (c.width || 110) + 'px">').join('') + '</colgroup>' +
         '<thead><tr><th class="rn" title="Pilih semua">#</th>' + th + '</tr></thead><tbody></tbody></table>' +
-        '<input class="xg-ed" type="text" autocomplete="off" spellcheck="false" role="combobox" aria-autocomplete="list" aria-controls="' + this.dlId + '"></div>';
+        '<input class="xg-ed" type="text" autocomplete="off" spellcheck="false" role="combobox" aria-autocomplete="list" aria-controls="' + this.dlId + '"></div>' +
+        '<textarea class="xg-clip" aria-hidden="true" tabindex="-1"></textarea>';
       this.wrap = this.host.querySelector('.xg');
       this.tbody = this.wrap.querySelector('tbody');
       this.ed = this.wrap.querySelector('.xg-ed');
@@ -148,6 +149,7 @@
       });
       this.pop.addEventListener('mousemove', e => { const it = e.target.closest('[data-i]'); if (it) this.sorot(Number(it.dataset.i), false); });
       this.bar = this.host.querySelector('.xg-bar');
+      this.clip = this.host.querySelector('.xg-clip');
       this.renderBody();
       this.bind();
       this.paint();
@@ -295,6 +297,34 @@
         e.preventDefault();
         this.pasteText((e.clipboardData || window.clipboardData).getData('text'));
       });
+      // --- kotak teks tersembunyi untuk salin/tempel (kompatibel browser lama) ---
+      const clip = this.clip;
+      const balik = () => { this.clipMode = null; this.wrap.focus({ preventScroll: true }); };
+      clip.addEventListener('paste', e => {
+        e.preventDefault();
+        const t = (e.clipboardData || window.clipboardData).getData('text');
+        balik();
+        this.pasteText(t);
+      });
+      clip.addEventListener('input', () => {
+        // cadangan bila event paste tidak membawa data: ambil dari isi kotak
+        if (this.clipMode !== 'v' || !clip.value) return;
+        const t = clip.value; clip.value = '';
+        balik();
+        this.pasteText(t);
+      });
+      clip.addEventListener('copy', e => {
+        e.preventDefault();
+        e.clipboardData.setData('text/plain', this.selText());
+        balik(); UI.toast('Sel disalin', 'ok', 1000);
+      });
+      clip.addEventListener('cut', e => {
+        e.preventDefault();
+        e.clipboardData.setData('text/plain', this.selText());
+        balik(); this.clearSel();
+      });
+      clip.addEventListener('keyup', () => { if (document.activeElement === clip) balik(); });
+      clip.addEventListener('blur', () => { this.clipMode = null; });
       w.addEventListener('copy', e => { if (this.editing) return; e.preventDefault(); e.clipboardData.setData('text/plain', this.selText()); UI.toast('Sel disalin', 'ok', 1000); });
       w.addEventListener('cut', e => { if (this.editing) return; e.preventDefault(); e.clipboardData.setData('text/plain', this.selText()); this.clearSel(); });
       const ed = this.ed;
@@ -366,8 +396,19 @@
     }
     tutupDaftar() { if (this.pop) this.pop.style.display = 'none'; this.popOpen = false; this.hi = -1; }
     onKey(e) {
-      if (this.editing || !this.rows.length) return;
+      if (this.editing) return;
       const k = e.key, ctrl = e.ctrlKey || e.metaKey;
+      // Ctrl+V / Ctrl+C / Ctrl+X lewat kotak teks tersembunyi: berfungsi juga di Chrome lama (mis. Chrome 109 Windows 7)
+      if (ctrl && !e.altKey && ['v', 'c', 'x'].indexOf(String(k).toLowerCase()) >= 0) {
+        const kk = String(k).toLowerCase();
+        if (kk !== 'v' && !this.rows.length) return;
+        this.clipMode = kk;
+        this.clip.value = kk === 'v' ? '' : this.selText();
+        this.clip.focus({ preventScroll: true });
+        this.clip.select();
+        return; // biarkan browser menjalankan tempel/salin bawaan ke kotak tersembunyi
+      }
+      if (!this.rows.length) return;
       if (ctrl) {
         const kk = k.toLowerCase();
         if (kk === 'z') { e.preventDefault(); this.undo(); }
