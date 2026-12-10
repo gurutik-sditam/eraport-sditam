@@ -132,8 +132,8 @@
     ['no_absen', 'No', 56, 'num'], ['nis', 'NIS', 110], ['nisn', 'NISN', 118], ['nama', 'Nama Peserta Didik', 240],
     ['jk', 'L/P', 56, 'jk'], ['tempat_lahir', 'Tempat Lahir', 130], ['tgl_lahir', 'Tanggal Lahir', 130], ['agama', 'Agama', 90],
     ['pend_sebelumnya', 'Pend. Sebelumnya', 130], ['alamat', 'Alamat Peserta Didik', 200], ['nama_ayah', 'Nama Ayah', 170], ['nama_ibu', 'Nama Ibu', 170],
-    ['kerja_ayah', 'Pekerjaan Ayah', 140], ['kerja_ibu', 'Pekerjaan Ibu', 140], ['jalan_ortu', 'Jalan (Ortu)', 140], ['desa_ortu', 'Kel./Desa', 130],
-    ['kec_ortu', 'Kecamatan', 130], ['kab_ortu', 'Kab./Kota', 120], ['prov_ortu', 'Provinsi', 120], ['nama_wali', 'Nama Wali', 160],
+    ['kerja_ayah', 'Pekerjaan Ayah', 140], ['kerja_ibu', 'Pekerjaan Ibu', 140], ['jalan_ortu', 'Alamat Orang Tua', 300],
+    ['nama_wali', 'Nama Wali', 160],
     ['kerja_wali', 'Pekerjaan Wali', 140], ['alamat_wali', 'Alamat Wali', 180], ['telp', 'No. Telepon', 130]
   ];
   App.page('siswa', {
