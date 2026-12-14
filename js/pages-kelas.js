@@ -339,9 +339,10 @@
         columns: () => [colNo, colNama,
           { key: 'bb', title: 'BB', sub: 'kg', width: 70, type: 'dec' },
           { key: 'tb', title: 'TB', sub: 'cm', width: 70, type: 'dec' },
-          { key: 'mata', title: 'Penglihatan', width: 120, upper: true, suggest: ['NORMAL', 'RUJUK OPTIK', 'BERKACAMATA'] },
-          { key: 'telinga', title: 'Pendengaran', width: 150, upper: true, suggest: ['SEHAT', 'PERLU DIBERSIHKAN', 'RUJUK'] },
+          // urutan sama dengan Excel UKS: Telinga, Gigi, Mata
+          { key: 'telinga', title: 'Pendengaran', sub: 'telinga', width: 150, upper: true, suggest: ['SEHAT', 'PERLU DIBERSIHKAN', 'RUJUK'] },
           { key: 'gigi', title: 'Gigi', width: 110, upper: true, suggest: ['BAIK', 'CARIES', 'PERLU PERAWATAN'] },
+          { key: 'mata', title: 'Penglihatan', sub: 'mata', width: 120, upper: true, suggest: ['NORMAL', 'RUJUK OPTIK', 'BERKACAMATA'] },
           { key: 'kuku', title: 'Kuku', width: 110, upper: true, suggest: ['BERSIH', 'PERLU DIPOTONG'] },
           { key: 'kes_lain', title: 'Kesehatan lainnya', width: 150 },
           hadir('sakit'), hadir('izin'), hadir('alpa'),
