@@ -340,10 +340,11 @@
           { key: 'bb', title: 'BB', sub: 'kg', width: 70, type: 'dec' },
           { key: 'tb', title: 'TB', sub: 'cm', width: 70, type: 'dec' },
           // urutan sama dengan Excel UKS: Telinga, Gigi, Mata
-          { key: 'telinga', title: 'Pendengaran', sub: 'telinga', width: 150, upper: true, suggest: ['SEHAT', 'PERLU DIBERSIHKAN', 'RUJUK'] },
-          { key: 'gigi', title: 'Gigi', width: 110, upper: true, suggest: ['BAIK', 'CARIES', 'PERLU PERAWATAN'] },
-          { key: 'mata', title: 'Penglihatan', sub: 'mata', width: 120, upper: true, suggest: ['NORMAL', 'MINUS', 'RUJUK OPTIK', 'BERKACAMATA'] },
-          { key: 'kuku', title: 'Kuku', width: 110, upper: true, suggest: ['BERSIH', 'PERLU DIPOTONG'] },
+          // kolom isian bebas (tanpa daftar pilihan) agar mudah ditempel dari Excel UKS
+          { key: 'telinga', title: 'Pendengaran', sub: 'telinga', width: 150, upper: true, tip: 'Contoh: SEHAT, PERLU DIBERSIHKAN, RUJUK' },
+          { key: 'gigi', title: 'Gigi', width: 110, upper: true, tip: 'Contoh: BAIK, CARIES, PERLU PERAWATAN' },
+          { key: 'mata', title: 'Penglihatan', sub: 'mata', width: 170, upper: true, tip: 'Contoh: NORMAL, MINUS 2, -3, SILINDER 0.25, RUJUK OPTIK' },
+          { key: 'kuku', title: 'Kuku', width: 110, upper: true, tip: 'Contoh: BERSIH, PERLU DIPOTONG' },
           { key: 'kes_lain', title: 'Kesehatan lainnya', width: 150 },
           hadir('sakit'), hadir('izin'), hadir('alpa'),
           { key: 'kes_auto', title: 'Saran kesehatan otomatis', width: 440, type: 'ro', display: (v, r) => (r._ubah ? '↻ akan diperbarui setelah disimpan' : v) },
