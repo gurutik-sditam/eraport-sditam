@@ -467,7 +467,7 @@
         const pilih = ids(); if (!pilih.length) return UI.toast('Pilih minimal satu siswa.', 'warn');
         const ttd = !!($('#pakaiTtd', body) || {}).checked;
         const namaOf = {}; siswa.forEach(x => { namaOf[x.siswa_id] = x.no_absen + '. ' + UI.namaRapi(x.nama); });
-        let urut = [], pos = 0, doc = null, lembar = [], tampak = [];
+        let urut = [], pos = 0, doc = null, lembar = [], tampak = [], halDipilih = -1, labelHal = [];
         const m = UI.modal({
           title: 'Pratinjau rapor', wide: true,
           body: '<div style="display:flex;flex-direction:column;height:100%;gap:8px">' +
@@ -517,8 +517,14 @@
                 tb.appendChild(r);
                 if (muat() || (tb.rows.length === 1 && isi.childNodes.length === 1)) return;
                 r.remove();
-                if (!tb.rows.length) cur.remove();
+                let bawa = null;
+                if (!tb.rows.length) {
+                  const sb = cur.previousElementSibling;
+                  if (sb && sb.tagName !== 'TABLE' && sb.offsetHeight < 60 && sb.previousElementSibling) bawa = sb;
+                  cur.remove();
+                }
                 baru();
+                if (bawa) isi.appendChild(bawa);
                 cur = t.cloneNode(false); if (t.tHead) cur.appendChild(t.tHead.cloneNode(true));
                 tb = doc.createElement('tbody'); cur.appendChild(tb); isi.appendChild(cur);
                 tb.appendChild(r);
@@ -546,20 +552,29 @@
           let no = 0, sid = null;
           const lbl = tampak.map(p => { if (p.dataset.s !== sid) { sid = p.dataset.s; no = 0; } return p.dataset.j || String(++no); });
           const banyak = modeSemua() || tampak.length > 20;
+          labelHal = tampak.map((p, i) => (modeSemua() ? (namaOf[p.dataset.s] || '') + ' – ' : '') + (p.dataset.j || 'halaman ' + lbl[i]));
           el.innerHTML = '<span class="pv-hal-l">Halaman A4</span>' + (banyak
-            ? '<select class="select" data-pv="halsel" style="width:auto;min-height:34px;max-width:420px">' + tampak.map((p, i) => '<option value="' + i + '">' + esc((modeSemua() ? (namaOf[p.dataset.s] || '') + ' – ' : '') + (p.dataset.j || 'Hal ' + lbl[i])) + '</option>').join('') + '</select>'
-            : tampak.map((p, i) => '<button type="button" class="pv-no' + (p.dataset.j ? ' pv-lain' : '') + '" data-i="' + i + '" aria-label="' + (p.dataset.j || 'Halaman ' + lbl[i]) + '">' + esc(lbl[i]) + '</button>').join(''));
+            ? '<select class="select" data-pv="halsel" style="width:auto;min-height:34px;max-width:420px"><option value="-1">Semua halaman (' + tampak.length + ')</option>' + tampak.map((p, i) => '<option value="' + i + '">' + esc(labelHal[i]) + '</option>').join('') + '</select>'
+            : '<button type="button" class="pv-no pv-lain" data-i="-1" title="Cetak semua halaman siswa ini">Semua</button>' +
+              tampak.map((p, i) => '<button type="button" class="pv-no' + (p.dataset.j ? ' pv-lain' : '') + '" data-i="' + i + '" aria-label="' + (p.dataset.j || 'Halaman ' + lbl[i]) + '">' + esc(lbl[i]) + '</button>').join(''));
           el.onclick = e => { const b = e.target.closest('.pv-no'); if (b) keHal(+b.dataset.i); };
           const s = q('halsel'); if (s) s.onchange = e => keHal(+e.target.value);
-          aktifHal(0);
+          pilihHal(-1);
         };
-        const aktifHal = i => {
-          $$('.pv-no', m.el).forEach(b => { const on = +b.dataset.i === i; b.classList.toggle('on', on); b.setAttribute('aria-current', on ? 'page' : 'false'); });
+        // halaman yang dipilih = yang akan dicetak (-1 = semua halaman yang tampil)
+        const pilihHal = i => {
+          halDipilih = i;
+          $$('.pv-no', m.el).forEach(b => { const on = +b.dataset.i === i; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); });
           const s = q('halsel'); if (s) s.value = i;
+          const tb = $$('.modal-f .btn', m.el).find(x => /Cetak/.test(x.textContent));
+          if (tb) { const sp = Array.from(tb.childNodes).find(n => n.nodeType === 3 && /Cetak/.test(n.textContent)); const t = i < 0 ? 'Cetak' : 'Cetak ' + labelHal[i]; if (sp) sp.textContent = t; else tb.lastChild.textContent = t; }
         };
+        const lihatHal = i => { $$('.pv-no', m.el).forEach(b => b.classList.toggle('lihat', +b.dataset.i === i)); };
         const keHal = i => {
-          const p = tampak[i], w = fr() && fr().contentWindow; if (!p || !w) return;
-          w.scrollTo({ top: p.offsetTop - 16, behavior: 'smooth' }); aktifHal(i);
+          const w = fr() && fr().contentWindow; if (!w) return;
+          pilihHal(i);
+          const p = tampak[i < 0 ? Math.max(0, tampak.findIndex(x => !x.dataset.j)) : i];
+          if (p) w.scrollTo({ top: p.offsetTop - 16, behavior: 'smooth' });
         };
         const tampil = semua => {
           if (!doc) return;
@@ -584,14 +599,20 @@
           // mulai dari lembar nilai (lewati sampul & identitas)
           const f = fr(), awal = tampak.findIndex(p => !p.dataset.j);
           if (f && f.contentWindow) f.contentWindow.scrollTo(0, awal > 0 ? tampak[awal].offsetTop - 16 : 0);
-          if (awal > 0) aktifHal(awal);
+          lihatHal(Math.max(0, awal));
         };
         // Cetak = yang sedang tampil: siswa ini, atau semua siswa bila "Tampilkan semua siswa" dicentang
         const cetak = () => {
           const f = fr();
           if (!doc) return UI.toast('Rapor masih disusun…', 'warn');
-          tampil(modeSemua());
+          const sel = halDipilih;
+          tampil(modeSemua()); pilihHal(sel);
+          const satu = sel >= 0 ? tampak[sel] : null;
+          if (satu) tampak.forEach(p => p.classList.toggle('tdkcetak', p !== satu));
+          const terakhir = (satu ? [satu] : tampak).slice(-1)[0];
+          lembar.forEach(p => p.classList.toggle('akhirp', p === terakhir));
           f.contentWindow.focus(); f.contentWindow.print();
+          lembar.forEach(p => p.classList.remove('tdkcetak'));
         };
         const panah = e => {
           if (!doc || e.target.tagName === 'SELECT' || e.target.tagName === 'INPUT') return;
@@ -619,6 +640,8 @@
               await Promise.all(Array.from(doc.images).map(im => im.complete ? 0 : new Promise(ok => { im.onload = im.onerror = ok; setTimeout(ok, 3000); })));
               lembar = lembarkan();
               doc.documentElement.classList.add('pvok');
+              // @page tanpa margin hanya dipakai bila lembar berhasil disusun
+              doc.getElementById('pvpage').textContent = '@page{size:A4;margin:0}';
             } catch (ex) {
               const w = doc.querySelector('.pvl'); if (w) w.remove();
               lembar = []; console.warn('Pratinjau per lembar gagal:', ex);
@@ -629,20 +652,27 @@
               tunda = setTimeout(() => {
                 const y = f.contentWindow.scrollY + 80; let a = 0;
                 tampak.forEach((p, i) => { if (p.offsetTop <= y) a = i; });
-                aktifHal(a);
+                lihatHal(a);
               }, 80);
             });
             ke(0);
           };
           // Tampilan layar: lembar A4 putih di atas latar abu (tidak memengaruhi hasil cetak)
           f.srcdoc = r.html.replace('</head>', '<style>.hal.sembunyi{display:none!important}.hal.ujung{page-break-after:auto!important;break-after:auto!important}' +
+            'html.pvok .hal{display:none!important}' +
+            '.lbr{position:relative;background:#fff;width:210mm;height:297mm;overflow:hidden}' +
+            '.lbr,.lbr *{page:auto!important}' +
+            '.lbr.sembunyi{display:none!important}.lbr>.isi{position:absolute;overflow:hidden}.lbr>.isi>:first-child{margin-top:0!important}' +
+            '.lbr>.kaki{position:absolute;left:13mm;right:13mm;bottom:6mm;margin:0}' +
             '@media screen{html{background:#8A9C96}body{padding:16px 0;margin:0}' +
             'html:not(.pvok) .hal{background:#fff;width:210mm;min-height:297mm;margin:0 auto 16px;padding:12mm 13mm;box-shadow:0 6px 24px rgba(0,0,0,.25)}' +
-            'html.pvok .hal{display:none!important}' +
-            '.lbr{position:relative;background:#fff;width:210mm;height:297mm;margin:0 auto 16px;box-shadow:0 6px 24px rgba(0,0,0,.25);overflow:hidden}' +
-            '.lbr.sembunyi{display:none}.lbr>.isi{position:absolute;overflow:hidden}.lbr>.isi>:first-child{margin-top:0!important}' +
-            '.lbr>.kaki{position:absolute;left:13mm;right:13mm;bottom:6mm;margin:0}}' +
-            '@media print{.pvl{display:none!important}}</style></head>');
+            '.lbr{margin:0 auto 16px;box-shadow:0 6px 24px rgba(0,0,0,.25)}}' +
+            // cetak = lembar pratinjau apa adanya; margin kertas 0 sehingga header/footer bawaan browser tidak ikut tercetak
+            '@media print{html:not(.pvok) .pvl{display:none!important}' +
+            'html.pvok,html.pvok body{margin:0!important;padding:0!important;background:#fff}' +
+            'html.pvok .lbr{height:296.5mm;margin:0;box-shadow:none;break-after:page;page-break-after:always}' +
+            'html.pvok .lbr.akhirp{break-after:auto;page-break-after:auto}html.pvok .lbr.tdkcetak{display:none!important}}' +
+            '</style><style media="print" id="pvpage"></style></head>');
           f.style.display = 'block'; const ld = $('.preview-load', m.el); if (ld) ld.remove();
         } catch (ex) { m.close(); UI.toast(ex.message, 'err'); }
       };
