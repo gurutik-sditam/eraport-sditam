@@ -467,30 +467,111 @@
         const pilih = ids(); if (!pilih.length) return UI.toast('Pilih minimal satu siswa.', 'warn');
         const ttd = !!($('#pakaiTtd', body) || {}).checked;
         const namaOf = {}; siswa.forEach(x => { namaOf[x.siswa_id] = x.no_absen + '. ' + UI.namaRapi(x.nama); });
-        let urut = [], pos = 0, doc = null;
+        let urut = [], pos = 0, doc = null, lembar = [], tampak = [];
         const m = UI.modal({
           title: 'Pratinjau rapor', wide: true,
-          body: '<div class="pv-nav" style="display:none;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap">' +
+          body: '<div style="display:flex;flex-direction:column;height:100%;gap:8px">' +
+            '<div class="pv-nav" style="display:none;align-items:center;gap:8px;flex-wrap:wrap">' +
             '<button class="btn btn-ghost btn-sm" data-pv="prev" aria-label="Siswa sebelumnya">' + icon('chevL') + 'Sebelumnya</button>' +
             '<select class="select" data-pv="pilih" style="width:auto;min-height:36px;max-width:340px" aria-label="Pilih siswa"></select>' +
             '<button class="btn btn-ghost btn-sm" data-pv="next" aria-label="Siswa berikutnya">Berikutnya<span style="display:inline-flex;transform:rotate(180deg)">' + icon('chevL') + '</span></button>' +
             '<span class="small muted" data-pv="info"></span><span style="flex:1"></span>' +
             '<label class="check" style="min-height:0;font-size:13px"><input type="checkbox" data-pv="semua">Tampilkan semua siswa</label></div>' +
-            '<div class="preview-load" style="height:calc(100% - 50px);display:grid;place-items:center;color:var(--muted)"><div style="text-align:center"><span class="spin" style="display:inline-block;width:28px;height:28px;border:3px solid var(--mint);border-right-color:transparent;border-radius:50%;animation:rot .7s linear infinite"></span><p>Menyusun rapor ' + pilih.length + ' siswa…</p></div></div>' +
-            '<iframe class="preview-frame" title="Pratinjau rapor" style="display:none;height:calc(100% - 50px)"></iframe>',
+            '<div class="pv-hal" data-pv="hal" style="display:none" role="navigation" aria-label="Halaman A4"></div>' +
+            '<div class="preview-load" style="flex:1;display:grid;place-items:center;color:var(--muted)"><div style="text-align:center"><span class="spin" style="display:inline-block;width:28px;height:28px;border:3px solid var(--mint);border-right-color:transparent;border-radius:50%;animation:rot .7s linear infinite"></span><p>Menyusun rapor ' + pilih.length + ' siswa…</p></div></div>' +
+            '<iframe class="preview-frame" title="Pratinjau rapor" style="display:none;flex:1;min-height:0;height:auto"></iframe></div>',
           onClose: () => document.removeEventListener('keydown', panah),
           actions: [{ label: 'Tutup' },
-            { label: 'Cetak siswa ini', cls: 'btn-ghost', icon: 'printer', onClick: () => cetak(false) },
-            { label: 'Cetak semua (' + pilih.length + ')', cls: 'btn-primary', icon: 'printer', onClick: () => cetak(true) }]
+            { label: 'Cetak', cls: 'btn-primary', icon: 'printer', onClick: () => cetak() }]
         });
         const q = k => $('[data-pv="' + k + '"]', m.el);
+        const fr = () => $('iframe', m.el);
+        const modeSemua = () => !!(q('semua') && q('semua').checked);
+
+        // ---- Pratinjau per lembar A4 (hanya tampilan layar; hasil cetak tetap memakai pengaturan cetak asli) ----
+        const MARGIN = h => h.classList.contains('sampulpg') ? [18, 20, 16, 20] : h.classList.contains('idtpg') ? [22, 22, 20, 25] : /(^|\s)pg\d+/.test(h.className) ? [12, 13, 24, 13] : [12, 13, 13, 13];
+        const utuh = el => el.nodeType === 1 && (el.classList.contains('blok') || /break-inside\s*:\s*avoid/i.test(el.getAttribute('style') || ''));
+        const lembarkan = () => {
+          const wadah = doc.createElement('div'); wadah.className = 'pvl'; doc.body.appendChild(wadah);
+          const hasil = [];
+          Array.from(doc.querySelectorAll('.hal[data-s]')).forEach(h => {
+            const kelas = Array.from(h.classList).filter(c => ['hal', 'akhir', 'sembunyi', 'ujung'].indexOf(c) < 0);
+            const mg = MARGIN(h);
+            const band = h.querySelector('.band.layar');
+            let isi;
+            const baru = () => {
+              const p = doc.createElement('div'); p.className = 'lbr'; p.dataset.s = h.dataset.s;
+              p.dataset.j = h.classList.contains('sampulpg') ? 'Sampul' : h.classList.contains('idtpg') ? (h.querySelector('.idtsek') ? 'Identitas Sekolah' : 'Identitas Siswa') : '';
+              isi = doc.createElement('div'); isi.className = 'isi ' + kelas.join(' ');
+              isi.style.cssText = 'top:' + mg[0] + 'mm;right:' + mg[1] + 'mm;bottom:' + mg[2] + 'mm;left:' + mg[3] + 'mm';
+              p.appendChild(isi);
+              if (band) { const b = band.cloneNode(true); b.classList.remove('layar'); b.classList.add('kaki'); p.appendChild(b); }
+              wadah.appendChild(p); hasil.push(p);
+            };
+            const muat = () => isi.scrollHeight <= isi.clientHeight + 1;
+            const pecah = t => {
+              const tb0 = t.tBodies[0]; if (!tb0) return;
+              const rows = Array.from(tb0.rows); rows.forEach(r => r.remove());
+              let cur = t, tb = tb0;
+              rows.forEach(r => {
+                tb.appendChild(r);
+                if (muat() || (tb.rows.length === 1 && isi.childNodes.length === 1)) return;
+                r.remove();
+                if (!tb.rows.length) cur.remove();
+                baru();
+                cur = t.cloneNode(false); if (t.tHead) cur.appendChild(t.tHead.cloneNode(true));
+                tb = doc.createElement('tbody'); cur.appendChild(tb); isi.appendChild(cur);
+                tb.appendChild(r);
+              });
+            };
+            baru();
+            Array.from(h.childNodes).forEach(n => {
+              if (n.nodeType === 3 && !n.textContent.trim()) return;
+              if (n.nodeType === 1 && n.classList.contains('layar')) return;
+              const c = n.cloneNode(true);
+              isi.appendChild(c);
+              if (muat()) return;
+              if (c.tagName === 'TABLE' && !utuh(c)) return pecah(c);          // tabel biasa: lanjut ke lembar berikutnya
+              if (isi.childNodes.length > 1) { c.remove(); baru(); isi.appendChild(c); if (muat()) return; }
+              if (c.tagName === 'TABLE') pecah(c);                               // terlalu panjang untuk satu lembar
+            });
+          });
+          return hasil;
+        };
+        const tombolHal = () => {
+          const el = q('hal'); if (!el) return;
+          if (!lembar.length) { el.style.display = 'none'; return; }
+          el.style.display = 'flex';
+          // nomor halaman dihitung mulai dari lembar nilai; sampul & identitas diberi nama sendiri
+          let no = 0, sid = null;
+          const lbl = tampak.map(p => { if (p.dataset.s !== sid) { sid = p.dataset.s; no = 0; } return p.dataset.j || String(++no); });
+          const banyak = modeSemua() || tampak.length > 20;
+          el.innerHTML = '<span class="pv-hal-l">Halaman A4</span>' + (banyak
+            ? '<select class="select" data-pv="halsel" style="width:auto;min-height:34px;max-width:420px">' + tampak.map((p, i) => '<option value="' + i + '">' + esc((modeSemua() ? (namaOf[p.dataset.s] || '') + ' – ' : '') + (p.dataset.j || 'Hal ' + lbl[i])) + '</option>').join('') + '</select>'
+            : tampak.map((p, i) => '<button type="button" class="pv-no' + (p.dataset.j ? ' pv-lain' : '') + '" data-i="' + i + '" aria-label="' + (p.dataset.j || 'Halaman ' + lbl[i]) + '">' + esc(lbl[i]) + '</button>').join(''));
+          el.onclick = e => { const b = e.target.closest('.pv-no'); if (b) keHal(+b.dataset.i); };
+          const s = q('halsel'); if (s) s.onchange = e => keHal(+e.target.value);
+          aktifHal(0);
+        };
+        const aktifHal = i => {
+          $$('.pv-no', m.el).forEach(b => { const on = +b.dataset.i === i; b.classList.toggle('on', on); b.setAttribute('aria-current', on ? 'page' : 'false'); });
+          const s = q('halsel'); if (s) s.value = i;
+        };
+        const keHal = i => {
+          const p = tampak[i], w = fr() && fr().contentWindow; if (!p || !w) return;
+          w.scrollTo({ top: p.offsetTop - 16, behavior: 'smooth' }); aktifHal(i);
+        };
         const tampil = semua => {
           if (!doc) return;
+          const sekarang = urut[pos];
           const hs = Array.from(doc.querySelectorAll('.hal[data-s]'));
-          hs.forEach(h => { h.classList.toggle('sembunyi', !semua && h.dataset.s !== urut[pos]); h.classList.remove('ujung'); });
+          hs.forEach(h => { h.classList.toggle('sembunyi', !semua && h.dataset.s !== sekarang); h.classList.remove('ujung'); });
           // halaman terakhir yang tampil tidak boleh memaksa pindah halaman (agar tidak ada lembar kosong)
           const vis = hs.filter(h => !h.classList.contains('sembunyi'));
           if (vis.length) vis[vis.length - 1].classList.add('ujung');
+          lembar.forEach(p => p.classList.toggle('sembunyi', !semua && p.dataset.s !== sekarang));
+          tampak = lembar.filter(p => !p.classList.contains('sembunyi'));
+          tombolHal();
         };
         const ke = i => {
           if (!urut.length) return;
@@ -500,15 +581,17 @@
           q('pilih').value = urut[pos];
           q('info').textContent = 'Siswa ' + (pos + 1) + ' dari ' + urut.length;
           q('prev').disabled = pos === 0; q('next').disabled = pos === urut.length - 1;
-          const f = $('iframe', m.el); if (f && f.contentWindow) f.contentWindow.scrollTo(0, 0);
+          // mulai dari lembar nilai (lewati sampul & identitas)
+          const f = fr(), awal = tampak.findIndex(p => !p.dataset.j);
+          if (f && f.contentWindow) f.contentWindow.scrollTo(0, awal > 0 ? tampak[awal].offsetTop - 16 : 0);
+          if (awal > 0) aktifHal(awal);
         };
-        const cetak = semua => {
-          const f = $('iframe', m.el);
+        // Cetak = yang sedang tampil: siswa ini, atau semua siswa bila "Tampilkan semua siswa" dicentang
+        const cetak = () => {
+          const f = fr();
           if (!doc) return UI.toast('Rapor masih disusun…', 'warn');
-          tampil(semua);
+          tampil(modeSemua());
           f.contentWindow.focus(); f.contentWindow.print();
-          // kembali ke tampilan sebelumnya setelah dialog cetak ditutup
-          setTimeout(() => tampil(q('semua').checked), 500);
         };
         const panah = e => {
           if (!doc || e.target.tagName === 'SELECT' || e.target.tagName === 'INPUT') return;
@@ -518,8 +601,8 @@
         document.addEventListener('keydown', panah);
         try {
           const r = await ambilCetak(pilih, opsi(), ttd);
-          const f = $('iframe', m.el); if (!f) return;
-          f.onload = () => {
+          const f = fr(); if (!f) return;
+          f.onload = async () => {
             doc = f.contentDocument;
             doc.addEventListener('keydown', panah);
             urut = [];
@@ -528,13 +611,38 @@
             q('pilih').onchange = e => ke(urut.indexOf(e.target.value));
             q('prev').onclick = () => ke(pos - 1);
             q('next').onclick = () => ke(pos + 1);
-            q('semua').onchange = e => { tampil(e.target.checked); q('info').textContent = e.target.checked ? 'Semua ' + urut.length + ' siswa' : 'Siswa ' + (pos + 1) + ' dari ' + urut.length; };
+            q('semua').onchange = e => { tampil(e.target.checked); q('info').textContent = e.target.checked ? 'Semua ' + urut.length + ' siswa' : 'Siswa ' + (pos + 1) + ' dari ' + urut.length; f.contentWindow.scrollTo(0, 0); };
             $('.pv-nav', m.el).style.display = urut.length > 1 ? 'flex' : 'none';
-            if (urut.length < 2) { const b = $$('.modal-f .btn', m.el).find(x => /siswa ini/.test(x.textContent)); if (b) b.style.display = 'none'; f.style.height = '100%'; }
+            // susun lembar A4 setelah font & gambar siap; bila gagal, tetap tampil model gulir biasa
+            try {
+              if (doc.fonts && doc.fonts.ready) await Promise.race([doc.fonts.ready, new Promise(ok => setTimeout(ok, 3000))]);
+              await Promise.all(Array.from(doc.images).map(im => im.complete ? 0 : new Promise(ok => { im.onload = im.onerror = ok; setTimeout(ok, 3000); })));
+              lembar = lembarkan();
+              doc.documentElement.classList.add('pvok');
+            } catch (ex) {
+              const w = doc.querySelector('.pvl'); if (w) w.remove();
+              lembar = []; console.warn('Pratinjau per lembar gagal:', ex);
+            }
+            let tunda = 0;
+            f.contentWindow.addEventListener('scroll', () => {
+              clearTimeout(tunda);
+              tunda = setTimeout(() => {
+                const y = f.contentWindow.scrollY + 80; let a = 0;
+                tampak.forEach((p, i) => { if (p.offsetTop <= y) a = i; });
+                aktifHal(a);
+              }, 80);
+            });
             ke(0);
           };
-          // Tampilan layar: halaman A4 putih di atas latar abu (tidak memengaruhi hasil cetak)
-          f.srcdoc = r.html.replace('</head>', '<style>.hal.sembunyi{display:none!important}.hal.ujung{page-break-after:auto!important;break-after:auto!important}@media screen{html{background:#8A9C96}body{padding:16px 0}.hal{background:#fff;width:210mm;min-height:297mm;margin:0 auto 16px;padding:12mm 13mm;box-shadow:0 6px 24px rgba(0,0,0,.25)}}</style></head>');
+          // Tampilan layar: lembar A4 putih di atas latar abu (tidak memengaruhi hasil cetak)
+          f.srcdoc = r.html.replace('</head>', '<style>.hal.sembunyi{display:none!important}.hal.ujung{page-break-after:auto!important;break-after:auto!important}' +
+            '@media screen{html{background:#8A9C96}body{padding:16px 0;margin:0}' +
+            'html:not(.pvok) .hal{background:#fff;width:210mm;min-height:297mm;margin:0 auto 16px;padding:12mm 13mm;box-shadow:0 6px 24px rgba(0,0,0,.25)}' +
+            'html.pvok .hal{display:none!important}' +
+            '.lbr{position:relative;background:#fff;width:210mm;height:297mm;margin:0 auto 16px;box-shadow:0 6px 24px rgba(0,0,0,.25);overflow:hidden}' +
+            '.lbr.sembunyi{display:none}.lbr>.isi{position:absolute;overflow:hidden}.lbr>.isi>:first-child{margin-top:0!important}' +
+            '.lbr>.kaki{position:absolute;left:13mm;right:13mm;bottom:6mm;margin:0}}' +
+            '@media print{.pvl{display:none!important}}</style></head>');
           f.style.display = 'block'; const ld = $('.preview-load', m.el); if (ld) ld.remove();
         } catch (ex) { m.close(); UI.toast(ex.message, 'err'); }
       };

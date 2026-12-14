@@ -346,3 +346,13 @@ table.tbl .num { text-align: right; font-variant-numeric: tabular-nums; }
   .pill-select select { max-width: 150px; }
 }
 @media (max-width: 560px) { .g-4 { grid-template-columns: 1fr; } }
+
+/* Pratinjau rapor: nomor halaman A4 */
+.pv-hal { align-items: center; gap: 6px; flex-wrap: wrap; }
+.pv-hal-l { font-size: 12px; font-weight: 600; color: var(--muted); margin-right: 4px; }
+.pv-no { min-width: 36px; height: 36px; padding: 0 10px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font-weight: 700; cursor: pointer; transition: background .15s, color .15s, border-color .15s; }
+.pv-no:hover { border-color: var(--mint); }
+.pv-no.on { background: var(--primary, #1F7A5C); border-color: var(--primary, #1F7A5C); color: #fff; }
+.pv-no:focus-visible { outline: 2px solid var(--mint); outline-offset: 2px; }
+.pv-no.pv-lain { font-weight: 600; font-size: 12px; color: var(--muted); }
+.pv-no.pv-lain.on { color: #fff; }
