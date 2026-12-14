@@ -342,7 +342,7 @@
           // urutan sama dengan Excel UKS: Telinga, Gigi, Mata
           { key: 'telinga', title: 'Pendengaran', sub: 'telinga', width: 150, upper: true, suggest: ['SEHAT', 'PERLU DIBERSIHKAN', 'RUJUK'] },
           { key: 'gigi', title: 'Gigi', width: 110, upper: true, suggest: ['BAIK', 'CARIES', 'PERLU PERAWATAN'] },
-          { key: 'mata', title: 'Penglihatan', sub: 'mata', width: 120, upper: true, suggest: ['NORMAL', 'RUJUK OPTIK', 'BERKACAMATA'] },
+          { key: 'mata', title: 'Penglihatan', sub: 'mata', width: 120, upper: true, suggest: ['NORMAL', 'MINUS', 'RUJUK OPTIK', 'BERKACAMATA'] },
           { key: 'kuku', title: 'Kuku', width: 110, upper: true, suggest: ['BERSIH', 'PERLU DIPOTONG'] },
           { key: 'kes_lain', title: 'Kesehatan lainnya', width: 150 },
           hadir('sakit'), hadir('izin'), hadir('alpa'),
